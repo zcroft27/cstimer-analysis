@@ -505,6 +505,8 @@ var cross = (function(createMove, edgeMove, createPrun, setNPerm, getNPerm, Cnk,
 
 	return {
 		solve: solve_cross,
+		faceStr: faceStr,
+		rotIdx: rotIdx,
 		getEasyCross: getEasyCross,
 		getEasyXCross: getEasyXCross
 	}

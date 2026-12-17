@@ -239,6 +239,16 @@ var cubeutil = (function() {
 		return getProgressNAxis(facelet, calcStepProgress.bind(null, step), n_axis);
 	}
 
+	function getStepSolvedFaces(step, facelet) {
+		var faces = [];
+		for (var a = 0; a < 6; a++) {
+			if (calcStepProgress(step, [facelet, a]) == 0) {
+				faces.push("URFDLB".charAt(~~(cubeRots[a][31] / 9)));
+			}
+		}
+		return faces;
+	}
+
 	//6 axes: D -x-> B -z-> R -x-> U -z-> F -x-> L -z-> D
 	function getProgressNAxis(facelet, process, n_axis) {
 		var minRet = 99;
@@ -549,6 +559,7 @@ var cubeutil = (function() {
 		getStepNames: getStepNames,
 		getStepCount: getStepCount,
 		getStepProgress: getStepProgress,
+		getStepSolvedFaces: getStepSolvedFaces,
 		getPrettyMoves: getPrettyMoves,
 		getPrettyReconstruction: getPrettyReconstruction,
 		moveSeq2str: moveSeq2str,
