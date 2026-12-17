@@ -2,6 +2,15 @@
 
 Professional Speedcubing/Training Timer
 
+# Modifications in This Copy
+
+This repository is a modified copy of [csTimer](https://github.com/cs0x7f/cstimer) by Shuang Chen, distributed under the same GPLv3 license. Changes relative to upstream, made in December 2026:
+
+- Reconstruct tool: optional pause analysis per step (pause time, pause count and TPS over turning time only), with a configurable pause threshold.
+- Reconstruct tool: optional cross analysis comparing the cross that was solved with the optimal cross on the same face and on any face.
+- Both are switched on with the option "Reconstruct: show pause and cross analysis" under Options > Tools. With the option off the tool is unchanged.
+- Logic tests for the above: `node test/recons_test.js`.
+
 # Versions and Update Policy
 
 Main version: https://cstimer.net/
