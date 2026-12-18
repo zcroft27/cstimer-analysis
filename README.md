@@ -58,7 +58,7 @@ Importing a file replaces all solves in the copy you import into. That is harmle
 node test/recons_test.js
 ```
 
-The last line should read `all 12 tests passed`. This needs [Node.js](https://nodejs.org) and nothing else.
+The last line should read `all 13 tests passed`. This needs [Node.js](https://nodejs.org) and nothing else.
 
 ## Build the compressed version (optional)
 

@@ -107,6 +107,19 @@ var tests = {
 		});
 	},
 
+	'cross replay starts from the solved-for position and stops when the cross is done': function() {
+		Object.keys(solves).forEach(function(solveKey) {
+			var solve = solves[solveKey];
+			var solveCross = recons.calcCross(solve.times);
+			var faceIdx = cstimer.cross.faceStr.indexOf(solveCross.face);
+			assert.deepStrictEqual(
+				Array.from(getCrossToolSolutions(solveCross.setupScramble)[faceIdx]), Array.from(solveCross.optSol), solveKey);
+			assert.ok(solve.times[4][0].indexOf(solveCross.crossRecons) == 0, solveKey);
+			var crossMoves = solveCross.crossRecons.replace(/@\d+/g, '');
+			assert.strictEqual(recons.getMoveCnt(crossMoves), solveCross.moveCnt, solveKey);
+		});
+	},
+
 	'cross already solved in the scramble counts zero moves': function() {
 		var solveCross = recons.calcCross([[0, 600], "R U2 R' U' R U' R'", '', 0, ["R@0 U@100 R'@200 U@300 R@400 U2@500 R'@600", '333']]);
 		assert.strictEqual(solveCross.face, 'D');

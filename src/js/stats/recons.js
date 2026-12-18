@@ -200,11 +200,13 @@ var recons = execMain(function() {
 		var setupMoves = [];
 		var crossFaces = [];
 		var crossMoveCnt = 0;
+		var crossTokenCnt = 0;
 		var crossFace;
-		var checkCross = function() {
+		var checkCross = function(replayedTokenCnt) {
 			if (crossFaces.length == 0) {
 				crossFaces = cubeutil.getStepSolvedFaces('cross', c);
 				crossMoveCnt = cnter.moveCnt;
+				crossTokenCnt = replayedTokenCnt;
 			}
 			if (crossFaces.length == 1) {
 				crossFace = crossFaces[0];
@@ -214,7 +216,7 @@ var recons = execMain(function() {
 				})[0];
 			}
 		};
-		checkCross();
+		checkCross(0);
 		for (var i = 0; i < solution.length; i++) {
 			var effMove = c.selfMoveStr(solution[i], false);
 			if (effMove == undefined) {
@@ -227,8 +229,11 @@ var recons = execMain(function() {
 			if (axis >= 6) {
 				setupMoves.unshift(["FRUBLD".indexOf("DLBURF".charAt(axis % 6)), 1, pow + 1]);
 			}
-			checkCross();
+			checkCross(i + 1);
 		}
+		var setupScramble = setupMoves.map(function(setupMove) {
+			return "FRUBLD".charAt(setupMove[0]) + ['', '2', "'"][setupMove[2] - 1];
+		}).join(' ');
 		var optSols = cross.solve(setupMoves);
 		var faceIdx = cross.faceStr.indexOf(crossFace);
 		var bestIdx = faceIdx;
@@ -240,6 +245,8 @@ var recons = execMain(function() {
 		return {
 			face: crossFace,
 			moveCnt: crossMoveCnt,
+			setupScramble: setupScramble,
+			crossRecons: solution.slice(0, crossTokenCnt).join(' '),
 			optSol: optSols[faceIdx],
 			optCnt: getMoveCnt(optSols[faceIdx].join(' ')),
 			bestFace: cross.faceStr[bestIdx],
@@ -278,9 +285,21 @@ var recons = execMain(function() {
 			var extraCnt = Math.round((moveCnt - cnt) / nCross * 10) / 10;
 			return '<td>' + Math.round(cnt / nCross * 10) / 10 + (isExtraShown ? ' (+' + extraCnt + ')' : '') + '</td>';
 		};
-		var solutionTd = function(face, crossSol) {
+		var replayLink = function(setupScramble, crossRecons) {
+			var link = $('<span class="click">').html('\u25b6');
+			replay.bindDomElem(link, setupScramble, crossRecons, '333');
+			return link;
+		};
+		var getOptimalCrossRecons = function(rotation, crossSol) {
+			return (rotation ? [rotation] : []).concat(crossSol).map(function(move, moveIdx) {
+				return $.trim(move) + '@' + moveIdx * 500;
+			}).join(' ');
+		};
+		var solutionTd = function(setupScramble, face, crossSol) {
+			var rotationHtml = cross.rotIdx[cross.faceStr.indexOf(face)];
+			var crossRecons = getOptimalCrossRecons(rotationHtml.replace(/&nbsp;/g, ''), crossSol);
 			return $('<td style="text-align:left;">').append(
-				face + ': ' + cross.rotIdx[cross.faceStr.indexOf(face)], tools.getSolutionSpan(crossSol));
+				replayLink(setupScramble, crossRecons), ' ' + face + ': ' + rotationHtml, tools.getSolutionSpan(crossSol));
 		};
 		var trs = [
 			$('<tr>').append('<th>' + crossTitleStr[0] + '</th>' + avgCntTd(moveCnt, false)),
@@ -289,9 +308,10 @@ var recons = execMain(function() {
 		];
 		if (nCross == 1) {
 			var solveCross = solveCrosses[0];
-			trs[0].append('<td style="text-align:left;">' + solveCross.face + '</td>');
-			trs[1].append(solutionTd(solveCross.face, solveCross.optSol));
-			trs[2].append(solutionTd(solveCross.bestFace, solveCross.bestSol));
+			trs[0].append($('<td style="text-align:left;">').append(
+				replayLink(solveCross.setupScramble, solveCross.crossRecons), ' ' + solveCross.face));
+			trs[1].append(solutionTd(solveCross.setupScramble, solveCross.face, solveCross.optSol));
+			trs[2].append(solutionTd(solveCross.setupScramble, solveCross.bestFace, solveCross.bestSol));
 		}
 		var headingTr = $('<tr>').append($('<th>').attr('colspan', nCross == 1 ? 3 : 2).text(crossTitleStr[3]));
 		crossTable.empty().append(headingTr, trs[0], trs[1], trs[2]);

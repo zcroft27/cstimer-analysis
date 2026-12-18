@@ -21,6 +21,7 @@ With the option on, the Reconstruct table gets three more columns, and a second 
 | `optimal, any color` | Fewest moves possible on any of the six faces, how many more you used, the face, and one optimal solution. |
 
 - With the range selector on `single` you get the values for the latest solve. With `mo5`, `mo12`, `mo100` or `all` you get averages; the cross rows then show numbers only, without faces or solutions.
+- With `single`, each cross row has a ▶ button. It opens csTimer's own 3D replay player on that solve's starting position and plays the moves: your real cross with your real timing, or the optimal solution at two moves per second.
 - The header row stays in place when the tool is scrolled.
 - The cross table appears only for methods that have a cross step, so not for `roux`.
 
@@ -65,7 +66,7 @@ No new source file was added, so the `Makefile` and `src/index.php` are unchange
 
 ## Tests
 
-`node test/recons_test.js` runs twelve checks without a browser.
+`node test/recons_test.js` runs thirteen checks without a browser.
 
 - `test/load_cstimer.js` loads the real source files into Node with stand-ins for the browser parts.
 - `test/fixtures.js` builds seven solves from known algorithms: a normal solve, a long pause in the middle of an F2L pair, an OLL skip, a one-move last step, a last step with slice moves, a cross on U, and a solve with a rotation.
