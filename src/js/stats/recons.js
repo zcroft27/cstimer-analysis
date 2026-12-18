@@ -16,6 +16,7 @@ var recons = execMain(function() {
 	var crossTable = $('<table class="table">');
 	var CROSS_REPLAY_MOVE_INTERVAL = 1200;
 	var CROSS_REPLAY_TURN_DURATION = 700;
+	var COLCUBE_FACE_ORDER = 'DLBURF';
 
 	function parseMove(moveStr) {
 		var movere = /^([URFDLB]w?|[EMSyxz]|2-2[URFDLB]w)(['2]?)@(\d+)$/;
@@ -295,12 +296,24 @@ var recons = execMain(function() {
 			replay.bindDomElem(link, setupScramble, slowCrossRecons, '333', CROSS_REPLAY_TURN_DURATION);
 			return link;
 		};
-		var solutionTd = function(setupScramble, face, crossSol) {
-			var rotationHtml = cross.rotIdx[cross.faceStr.indexOf(face)];
-			var rotation = rotationHtml.replace(/&nbsp;/g, '');
+		var crossColorSwatch = function(face) {
+			var faceColors = kernel.getProp('colcube').match(/#[0-9a-fA-F]{3}/g);
+			return $('<span>').attr('title', face).css({
+				'display': 'inline-block',
+				'width': '0.8em',
+				'height': '0.8em',
+				'border': '1px solid #000',
+				'vertical-align': 'middle',
+				'background-color': faceColors[COLCUBE_FACE_ORDER.indexOf(face)]
+			});
+		};
+		var crossMovesTd = function(setupScramble, face, crossMoves) {
 			return $('<td style="text-align:left;">').append(
-				replayLink(setupScramble, (rotation ? [rotation] : []).concat(crossSol)),
-				' ' + face + ': ' + rotationHtml, tools.getSolutionSpan(crossSol));
+				replayLink(setupScramble, crossMoves), ' ', crossColorSwatch(face), ' ' + $.map(crossMoves, $.trim).join(' '));
+		};
+		var optimalCrossTd = function(setupScramble, face, crossSol) {
+			var rotation = cross.rotIdx[cross.faceStr.indexOf(face)].replace(/&nbsp;/g, '');
+			return crossMovesTd(setupScramble, face, (rotation ? [rotation] : []).concat(crossSol));
 		};
 		var trs = [
 			$('<tr>').append('<th>' + crossTitleStr[0] + '</th>' + avgCntTd(moveCnt, false)),
@@ -309,11 +322,10 @@ var recons = execMain(function() {
 		];
 		if (nCross == 1) {
 			var solveCross = solveCrosses[0];
-			trs[0].append($('<td style="text-align:left;">').append(
-				replayLink(solveCross.setupScramble, solveCross.crossRecons.replace(/@\d+/g, '').split(' ')),
-				' ' + solveCross.face));
-			trs[1].append(solutionTd(solveCross.setupScramble, solveCross.face, solveCross.optSol));
-			trs[2].append(solutionTd(solveCross.setupScramble, solveCross.bestFace, solveCross.bestSol));
+			var solveCrossMoves = solveCross.crossRecons ? solveCross.crossRecons.replace(/@\d+/g, '').split(' ') : [];
+			trs[0].append(crossMovesTd(solveCross.setupScramble, solveCross.face, solveCrossMoves));
+			trs[1].append(optimalCrossTd(solveCross.setupScramble, solveCross.face, solveCross.optSol));
+			trs[2].append(optimalCrossTd(solveCross.setupScramble, solveCross.bestFace, solveCross.bestSol));
 		}
 		var headingTr = $('<tr>').append($('<th>').attr('colspan', nCross == 1 ? 3 : 2).text(crossTitleStr[3]));
 		crossTable.empty().append(headingTr, trs[0], trs[1], trs[2]);
