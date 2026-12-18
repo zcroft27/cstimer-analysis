@@ -396,6 +396,7 @@ var recons = execMain(function() {
 	}
 
 	function syncDetailTh(isDetail) {
+		tableTh.toggleClass('stickyhead', isDetail);
 		if (isDetail) {
 			tableTh.append(detailTh);
 		} else {
