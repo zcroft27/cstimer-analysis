@@ -293,7 +293,8 @@ var recons = execMain(function() {
 			trs[1].append(solutionTd(solveCross.face, solveCross.optSol));
 			trs[2].append(solutionTd(solveCross.bestFace, solveCross.bestSol));
 		}
-		crossTable.empty().append(trs[0], trs[1], trs[2]);
+		var headingTr = $('<tr>').append($('<th>').attr('colspan', nCross == 1 ? 3 : 2).text(crossTitleStr[3]));
+		crossTable.empty().append(headingTr, trs[0], trs[1], trs[2]);
 		table.after(crossTable);
 	}
 

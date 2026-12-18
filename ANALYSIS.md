@@ -11,10 +11,10 @@ With the option on, the Reconstruct table gets three more columns, and a second 
 | Column | Meaning |
 | --- | --- |
 | `pause` | Time spent in pauses inside the step. |
-| `#p` | Number of pauses inside the step. |
-| `ptps` | "Pure" turns per second: turns divided by the time spent turning, where turning time is `exec` minus `pause`. |
+| `pauses` | Number of pauses inside the step. |
+| `pure tps` | Turns per second with pauses removed: turns divided by the time spent turning, where turning time is `exec` minus `pause`. |
 
-| Row of the second table | Meaning |
+| Row of the second table, headed `Cross (moves)` | Meaning |
 | --- | --- |
 | `your cross` | Moves you used for the cross, and the face it was solved on. |
 | `optimal, same color` | Fewest moves possible for a cross on that same face, how many more you used (`+2`), and one optimal solution. |
@@ -34,7 +34,7 @@ With the option on, the Reconstruct table gets three more columns, and a second 
 
 Special cases:
 
-- **Skipped step** (for example an OLL skip): zero pause, zero turns, `ptps` shows `N/A`.
+- **Skipped step** (for example an OLL skip): zero pause, zero turns, `pure tps` shows `N/A`.
 - **One-move step**: csTimer merges a step of exactly one move into the step before it. This is upstream behaviour. In CFOP it only happens to a last step that is a single U turn. The wait before that turn then counts as a pause in the step it was merged into.
 - **Slice moves** (M, E, S): the smart cube reports them as one move. csTimer's move counter counts a slice as one turn, and this analysis uses the same counter.
 - **Rotations** (x, y, z): they are not turns and do not start or end a pause.
