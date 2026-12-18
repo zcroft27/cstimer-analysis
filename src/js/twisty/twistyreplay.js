@@ -271,7 +271,7 @@ var replay = execMain(function() {
 		startPlayMoves();
 	}
 
-	function popupReplay(scramble, recons, _puzzle) {
+	function popupReplay(scramble, recons, _puzzle, turnDuration) {
 		puzzle = _puzzle || tools.puzzleType(tools.getCurScramble()[0]) || '333';
 		// Accept scramble types (222so) or puzzle ids (222)
 		if (tools.puzzleType(puzzle)) {
@@ -304,6 +304,7 @@ var replay = execMain(function() {
 					return;
 				}
 				puzzleObj.resize();
+				puzzleObj.setTurnDuration(turnDuration);
 				scrMoves = puzzleObj.parseScramble(scramble);
 				puzzleObj.applyMoves(scrMoves);
 				parseRecons(recons);
@@ -311,11 +312,11 @@ var replay = execMain(function() {
 		});
 	}
 
-	function bindDomElem(elem, scramble, recons, puzzle) {
+	function bindDomElem(elem, scramble, recons, puzzle, turnDuration) {
 		if (!elem.hasClass('click')) {
 			elem.addClass('click');
 		}
-		elem.unbind('click').click(popupReplay.bind(null, scramble, recons, puzzle));
+		elem.unbind('click').click(popupReplay.bind(null, scramble, recons, puzzle, turnDuration));
 	}
 
 	$(function() {

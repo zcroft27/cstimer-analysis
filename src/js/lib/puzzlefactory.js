@@ -26,6 +26,12 @@ var puzzleFactory = execMain(function() {
 		return this.twistyScene.applyMoves(args);
 	};
 
+	Puzzle.prototype.setTurnDuration = function(turnDuration) {
+		if (this.twistyScene.setTurnDuration) {
+			this.twistyScene.setTurnDuration(turnDuration);
+		}
+	};
+
 	Puzzle.prototype.addMoveListener = function(listener) {
 		return this.twistyScene.addMoveListener(listener);
 	};

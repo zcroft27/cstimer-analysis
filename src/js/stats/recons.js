@@ -14,6 +14,8 @@ var recons = execMain(function() {
 	var detailTh = $('<th>' + detailTitleStr[0] + '</th><th>' + detailTitleStr[1] + '</th><th>' + detailTitleStr[2] + '</th>');
 	var crossTitleStr = TOOLS_RECONS_CROSS.split('|');
 	var crossTable = $('<table class="table">');
+	var CROSS_REPLAY_MOVE_INTERVAL = 1200;
+	var CROSS_REPLAY_TURN_DURATION = 700;
 
 	function parseMove(moveStr) {
 		var movere = /^([URFDLB]w?|[EMSyxz]|2-2[URFDLB]w)(['2]?)@(\d+)$/;
@@ -285,21 +287,20 @@ var recons = execMain(function() {
 			var extraCnt = Math.round((moveCnt - cnt) / nCross * 10) / 10;
 			return '<td>' + Math.round(cnt / nCross * 10) / 10 + (isExtraShown ? ' (+' + extraCnt + ')' : '') + '</td>';
 		};
-		var replayLink = function(setupScramble, crossRecons) {
-			var link = $('<span class="click">').html('\u25b6');
-			replay.bindDomElem(link, setupScramble, crossRecons, '333');
-			return link;
-		};
-		var getOptimalCrossRecons = function(rotation, crossSol) {
-			return (rotation ? [rotation] : []).concat(crossSol).map(function(move, moveIdx) {
-				return $.trim(move) + '@' + moveIdx * 500;
+		var replayLink = function(setupScramble, crossMoves) {
+			var slowCrossRecons = crossMoves.map(function(move, moveIdx) {
+				return $.trim(move) + '@' + moveIdx * CROSS_REPLAY_MOVE_INTERVAL;
 			}).join(' ');
+			var link = $('<span class="click">').html('\u25b6');
+			replay.bindDomElem(link, setupScramble, slowCrossRecons, '333', CROSS_REPLAY_TURN_DURATION);
+			return link;
 		};
 		var solutionTd = function(setupScramble, face, crossSol) {
 			var rotationHtml = cross.rotIdx[cross.faceStr.indexOf(face)];
-			var crossRecons = getOptimalCrossRecons(rotationHtml.replace(/&nbsp;/g, ''), crossSol);
+			var rotation = rotationHtml.replace(/&nbsp;/g, '');
 			return $('<td style="text-align:left;">').append(
-				replayLink(setupScramble, crossRecons), ' ' + face + ': ' + rotationHtml, tools.getSolutionSpan(crossSol));
+				replayLink(setupScramble, (rotation ? [rotation] : []).concat(crossSol)),
+				' ' + face + ': ' + rotationHtml, tools.getSolutionSpan(crossSol));
 		};
 		var trs = [
 			$('<tr>').append('<th>' + crossTitleStr[0] + '</th>' + avgCntTd(moveCnt, false)),
@@ -309,7 +310,8 @@ var recons = execMain(function() {
 		if (nCross == 1) {
 			var solveCross = solveCrosses[0];
 			trs[0].append($('<td style="text-align:left;">').append(
-				replayLink(solveCross.setupScramble, solveCross.crossRecons), ' ' + solveCross.face));
+				replayLink(solveCross.setupScramble, solveCross.crossRecons.replace(/@\d+/g, '').split(' ')),
+				' ' + solveCross.face));
 			trs[1].append(solutionTd(solveCross.setupScramble, solveCross.face, solveCross.optSol));
 			trs[2].append(solutionTd(solveCross.setupScramble, solveCross.bestFace, solveCross.bestSol));
 		}
