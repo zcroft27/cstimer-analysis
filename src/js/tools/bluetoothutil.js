@@ -166,6 +166,7 @@ var giikerutil = execMain(function(CubieCube) {
 		'padding': '5px'
 	});
 	var canvasTd = $('<tr>').append($('<td colspan=2 style="padding:0;">').append(canvas));
+	var gyroClick = $('<span class="click" title="Hold the cube white on top, green facing you, then click">Calibrate gyro (white top, green front)</span>');
 	var deviceName = null;
 	var batteryIcon = '<span style="font-family:iconfont;">\ueaea</span> ';
 	var slopeIcon = '<span style="font-family:iconfont;">\ue6b6</span> ';
@@ -235,6 +236,9 @@ var giikerutil = execMain(function(CubieCube) {
 		if (GiikerCube.isConnected() && deviceName) {
 			statusDiv.append($('<tr>').append(batteryTd, slopeTd))
 				.append($('<tr>').append($('<td colspan=2>').append(resetClick.unbind('click').click(markSolved))))
+				.append($('<tr>').append($('<td colspan=2>').append(gyroClick.unbind('click').click(function() {
+					logohint.push(gyroutil.calibrate() ? 'Gyro calibrated' : 'No gyro data from this cube');
+				}))))
 				.append($('<tr>').append($('<td>').append(algCubingClick),$('<td>').append(lastSolveClick)))
 				.append(canvasTd);
 			connectClick.html(deviceName).unbind('click').click(disconnect);
@@ -256,8 +260,13 @@ var giikerutil = execMain(function(CubieCube) {
 	var batId = 0;
 	var batValue = 0;
 
+	var batteryListeners = [];
+
 	function updateBattery(value) {
 		batValue = value[0];
+		for (var i = 0; i < batteryListeners.length; i++) {
+			batteryListeners[i](batValue);
+		}
 		batteryTd.html(batteryIcon + (batValue || '??') + '%');
 		deviceName = value[1];
 		connectClick.html(deviceName);
@@ -542,6 +551,9 @@ var giikerutil = execMain(function(CubieCube) {
 	function cleanup() {
 		batId = 0;
 		batValue = 0;
+		for (var i = 0; i < batteryListeners.length; i++) {
+			batteryListeners[i](0);
+		}
 		deviceName = null;
 		curRawState = mathlib.SOLVED_FACELET;
 		curRawCubie = new CubieCube();
@@ -810,6 +822,9 @@ var giikerutil = execMain(function(CubieCube) {
 		reSync: reSync,
 		tsLinearFix: tsLinearFix,
 		updateBattery: updateBattery,
+		addBatteryListener: function(cb) { // cb(level 0-100, 0 = unknown / disconnected)
+			batteryListeners.push(cb);
+		},
 		setLastSolve: setLastSolve,
 		log: debugInfo.appendLog,
 		chkAvail: chkAvail,

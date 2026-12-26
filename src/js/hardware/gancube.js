@@ -526,6 +526,12 @@ execMain(function() {
 		value = value.join('');
 		var mode = parseInt(value.slice(0, 4), 2);
 		if (mode == 1) { // gyro
+			gyroutil.pushRaw([
+				gyroutil.decodeGanQ(value.slice(20, 36)),
+				gyroutil.decodeGanQ(value.slice(36, 52)),
+				gyroutil.decodeGanQ(value.slice(52, 68)),
+				gyroutil.decodeGanQ(value.slice(4, 20))
+			], locTime);
 		} else if (mode == 2) { // cube move
 			giikerutil.log('[gancube]', 'v2 received move event', value);
 			moveCnt = parseInt(value.slice(4, 12), 2);
@@ -978,6 +984,12 @@ execMain(function() {
 			giikerutil.log('[gancube]', 'v4 battery level', batteryLevel);
 			giikerutil.updateBattery([batteryLevel, deviceName + '*']);
 		} else if (mode == 0xEC) { // gyro
+			gyroutil.pushRaw([
+				gyroutil.decodeGanQ(value.slice(32, 48)),
+				gyroutil.decodeGanQ(value.slice(48, 64)),
+				gyroutil.decodeGanQ(value.slice(64, 80)),
+				gyroutil.decodeGanQ(value.slice(16, 32))
+			], locTime);
 		} else {
 			giikerutil.log('[gancube]', 'v4 received unknown event', mode, value);
 		}
@@ -986,6 +998,7 @@ execMain(function() {
 	$.parseV4Data = parseV4Data; // for debug
 
 	function clear() {
+		gyroutil.reset();
 		var result = Promise.resolve();
 		if (_chrct_v2read) {
 			_chrct_v2read.removeEventListener('characteristicvaluechanged', onStateChangedV2);

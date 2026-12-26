@@ -73,7 +73,8 @@
 			opacity: 1,
 			dimension: 3,
 			faceColors: [0xffffff, 0xff0000, 0x00ff00, 0xffff00, 0xff9000, 0x0000ff],
-			scale: 1
+			scale: 1,
+			solid: false
 		};
 
 		// Passed Parameters
@@ -92,6 +93,13 @@
 			wireframeLinewidth: 1,
 			opacity: cubeOptions.opacity
 		});
+		// solid mode: black plastic behind every sticker + back faces culled, so the cube is opaque
+		var bodyMaterial = new THREE.MeshBasicMaterial({
+			color: 0x111111
+		});
+		if (cubeOptions.solid) {
+			cubeOptions.doubleSided = false;
+		}
 		for (var i = 0; i < numSides; i++) {
 			materials[i] = new THREE.MeshBasicMaterial({
 				color: cubeOptions.faceColors[i],
@@ -125,6 +133,12 @@
 					}
 					var stickerInterior = new THREE.Mesh(new THREE.Plane(cubeOptions.stickerWidth, cubeOptions.stickerWidth), meshes);
 					stickerInterior.doubleSided = cubeOptions.doubleSided;
+					if (cubeOptions.solid) {
+						var body = new THREE.Mesh(new THREE.Plane(2, 2), [bodyMaterial]);
+						body.position.z = -0.02;
+						body.doubleSided = false;
+						sticker.addChild(body);
+					}
 					sticker.addChild(stickerInterior);
 
 					var transformationMatrix = new THREE.Matrix4().multiply(sidesUV[i], new THREE.Matrix4().setTranslation(

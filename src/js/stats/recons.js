@@ -3,6 +3,201 @@ var recons = execMain(function() {
 	var titleStr = TOOLS_RECONS_TITLE.split('|');
 
 	var div = $('<div style="font-size:0.9em;">');
+	// drag-to-resize: grab the top-left corner of the panel (it is pinned to the bottom-right of the window).
+	// the text scales with the panel width; double-click the corner to go back to the default size
+	var BASE_FONT = 0.9;
+	var curFdiv;
+	var grip = $('<div class="rcgrip" title="Drag to resize (double-click to reset)">').css({
+		position: 'absolute', left: 0, top: 0, width: '16px', height: '16px', cursor: 'nwse-resize', 'z-index': 5,
+		background: 'linear-gradient(135deg, #888 0, #888 2px, transparent 2px, transparent 5px, #888 5px, #888 7px, transparent 7px, transparent 10px, #888 10px, #888 12px, transparent 12px)',
+		opacity: 0.7, 'touch-action': 'none'
+	});
+	div.css('position', 'relative').css('padding-top', '4px');
+
+	function getSize() {
+		return [~~kernel.getProp('rcW', 0), ~~kernel.getProp('rcH', 0)];
+	}
+
+	function applySize() {
+		if (!curFdiv) {
+			return;
+		}
+		var size = getSize();
+		if (!size[0]) {
+			curFdiv.css({ width: '', height: '', 'max-height': '' });
+			table.css('width', '');
+			div.css('font-size', BASE_FONT + 'em');
+			fitTimerText();
+			return;
+		}
+		var w = Math.min(size[0], window.innerWidth - 8);
+		var h = Math.min(size[1], window.innerHeight - 8);
+		curFdiv.css({ width: w + 'px', height: h + 'px', 'max-height': h + 'px' });
+		// fit the text to the width: measure the table's natural width at the base font, then scale
+		div.css('font-size', BASE_FONT + 'em');
+		table.css('width', 'auto');
+		var natW = table[0].getBoundingClientRect().width;
+		var avail = curFdiv[0].clientWidth - (parseFloat(curFdiv.css('padding-right')) || 0) - 6; // padding-right hides the scrollbar
+		var font = BASE_FONT;
+		if (natW > 0 && avail > 0) {
+			font = Math.max(0.5, Math.min(6, BASE_FONT * avail / natW));
+		}
+		div.css('font-size', font + 'em');
+		table.css('width', '100%');
+		fitTimerText();
+	}
+
+	// when the panel is enlarged, move (and if needed shrink) the timer digits + readout into the free space
+	// left of or above the panel instead of letting the panel cover them
+	var TIMER_SEL = '#lcd, #avgstr, #multiphase > div';
+	var TIMER_GROUPS = ['#lcd, #avgstr', '#multiphase > div']; // each group is moved as one block
+
+	function textBox(els) {
+		var box = null;
+		var range = document.createRange();
+		els.each(function() {
+			var walker = document.createTreeWalker(this, NodeFilter.SHOW_TEXT);
+			var node;
+			while ((node = walker.nextNode())) {
+				if (!$.trim(node.nodeValue)) {
+					continue;
+				}
+				range.selectNodeContents(node);
+				var rects = range.getClientRects();
+				for (var i = 0; i < rects.length; i++) {
+					var r = rects[i];
+					if (r.width <= 0 || r.height <= 0) {
+						continue;
+					}
+					box = box ? {
+						left: Math.min(box.left, r.left), top: Math.min(box.top, r.top),
+						right: Math.max(box.right, r.right), bottom: Math.max(box.bottom, r.bottom)
+					} : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+				}
+			}
+		});
+		return box;
+	}
+
+	function fitTimerText() {
+		$(TIMER_SEL).css({ transform: '', 'transform-origin': '' });
+		var panel = $('#toolsDiv')[0];
+		if (!curFdiv || !isEnable || !getSize()[0] || !panel || $('html').hasClass('m')) {
+			return;
+		}
+		for (var g = 0; g < TIMER_GROUPS.length; g++) {
+			fitGroup($(TIMER_GROUPS[g]).filter(':visible'), panel);
+		}
+	}
+
+	function fitGroup(els, panel) {
+		var b = textBox(els);
+		var p = panel.getBoundingClientRect();
+		if (!b || !(b.left < p.right && p.left < b.right && b.top < p.bottom && p.top < b.bottom)) {
+			return; // nothing covered
+		}
+		var lb = $('#leftbar:visible')[0];
+		var minX = lb ? lb.getBoundingClientRect().right : 0;
+		var minY = 0;
+		var sd = $('#scrambleDiv:visible')[0];
+		if (sd) {
+			minY = sd.getBoundingClientRect().bottom;
+		}
+		var pad = 8;
+		// candidate regions: left of the panel (full height), above the panel (full width)
+		var regions = [
+			{ left: minX, top: minY, right: p.left, bottom: window.innerHeight },
+			{ left: minX, top: minY, right: window.innerWidth, bottom: p.top }
+		];
+		var bw = b.right - b.left, bh = b.bottom - b.top;
+		var best = null, bestK = 0;
+		for (var i = 0; i < regions.length; i++) {
+			var r = regions[i];
+			var rw = r.right - r.left - pad * 2, rh = r.bottom - r.top - pad * 2;
+			if (rw <= 0 || rh <= 0) {
+				continue;
+			}
+			var k = Math.min(1, rw / bw, rh / bh);
+			if (k > bestK) {
+				bestK = k;
+				best = r;
+			}
+		}
+		if (!best) {
+			return;
+		}
+		var bcx = (b.left + b.right) / 2, bcy = (b.top + b.bottom) / 2;
+		// keep the text where it is along an axis if it already fits there, else center it in the region
+		var tcx = Math.min(Math.max(bcx, best.left + pad + bw * bestK / 2), best.right - pad - bw * bestK / 2);
+		var tcy = Math.min(Math.max(bcy, best.top + pad + bh * bestK / 2), best.bottom - pad - bh * bestK / 2);
+		els.each(function() {
+			var er = this.getBoundingClientRect();
+			$(this).css({
+				'transform-origin': (bcx - er.left) + 'px ' + (bcy - er.top) + 'px',
+				transform: 'translate(' + Math.round(tcx - bcx) + 'px,' + Math.round(tcy - bcy) + 'px) scale(' + bestK.toFixed(3) + ')'
+			});
+		});
+	}
+
+	$(function() {
+		if (typeof MutationObserver == 'undefined') {
+			return;
+		}
+		// the readout (time, turns, tps, ao5...) changes after each solve: re-place it
+		var obs = new MutationObserver(function() {
+			if (isEnable && getSize()[0]) {
+				$.delayExec('recons_timerfit', fitTimerText, 150);
+			}
+		});
+		$(TIMER_SEL).each(function() {
+			obs.observe(this, { childList: true, subtree: true, characterData: true });
+		});
+	});
+
+	$(window).resize(function() {
+		$.delayExec('recons_size', applySize, 100);
+	});
+
+	(function() {
+		var drag = null;
+
+		function pt(e) {
+			var t = e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches[0] : e;
+			return [t.clientX, t.clientY];
+		}
+		grip.on('mousedown touchstart', function(e) {
+			if (!curFdiv) {
+				return;
+			}
+			var p = pt(e);
+			var r = curFdiv[0].getBoundingClientRect();
+			drag = [p[0], p[1], r.width, r.height];
+			e.preventDefault();
+			e.stopPropagation();
+		}).on('dblclick', function(e) {
+			kernel.setProp('rcW', 0);
+			kernel.setProp('rcH', 0);
+			applySize();
+			e.stopPropagation();
+		}).on('click mouseup touchend keydown keyup', function(e) {
+			e.stopPropagation();
+		});
+		$(document).on('mousemove touchmove', function(e) {
+			if (!drag) {
+				return;
+			}
+			var p = pt(e);
+			var w = Math.round(Math.max(150, Math.min(window.innerWidth - 8, drag[2] + drag[0] - p[0])));
+			var h = Math.round(Math.max(60, Math.min(window.innerHeight - 8, drag[3] + drag[1] - p[1])));
+			kernel.setProp('rcW', w);
+			kernel.setProp('rcH', h);
+			applySize();
+			e.preventDefault();
+		}).on('mouseup touchend touchcancel', function() {
+			drag = null;
+		});
+	})();
+
 	var reconsClick = $('<div>').append('<a target="_blank" class="exturl click"></a>');
 	var table = $('<table class="table">');
 	var rangeSelect = $('<select>');
@@ -93,7 +288,10 @@ var recons = execMain(function() {
 		var cnter = new MoveCounterHTM();
 		var startCubieI = new mathlib.CubieCube();
 		startCubieI.invFrom(c);
-		var tsStart = 0;
+		// inspection duration (ms) recorded by smart-cube timers at times[4][3]; count it as the
+		// first step's (cross) inspection, since the timer starts on the first turn
+		var preInsp = Math.max(0, ~~times[4][3]);
+		var tsStart = -preInsp;
 		var tsFirst = 0;
 		var stepMoves = [];
 		var progress = cubeutil.getProgress(c, method);
@@ -157,12 +355,119 @@ var recons = execMain(function() {
 		}
 		return {
 			data: data,
-			rawMoves: rawMoves.reverse()
+			rawMoves: rawMoves.reverse(),
+			preInsp: preInsp
 		}
 	}
 
+	// which color the cross was built on, how many turns it took, and the optimal cross for that color
+	var CROSS_EDGES = { U: [0, 1, 2, 3], R: [0, 4, 8, 11], F: [1, 5, 8, 9], D: [4, 5, 6, 7], L: [2, 6, 9, 10], B: [3, 7, 10, 11] };
+	var CROSS_COLOR = { U: 'white', D: 'yellow', F: 'green', B: 'blue', R: 'red', L: 'orange' };
+	var CROSS_ROT = { D: '', U: 'z2', L: "z'", R: 'z', F: "x'", B: 'x' };
+	var crossCache = {};
+
+	function crossSolvedFace(c) {
+		for (var face in CROSS_EDGES) {
+			var edges = CROSS_EDGES[face];
+			var ok = true;
+			for (var i = 0; i < 4; i++) {
+				if (c.ea[edges[i]] != edges[i] << 1) {
+					ok = false;
+					break;
+				}
+			}
+			if (ok) {
+				return face;
+			}
+		}
+		return null;
+	}
+
+	function getCrossInfo(times) {
+		if (!times || !times[4] || typeof cross == 'undefined' || !cross.solve) {
+			return null;
+		}
+		var key = times[4][0];
+		if (key in crossCache) {
+			return crossCache[key];
+		}
+		var moves = [];
+		var toks = (times[4][0] || '').split(/ +/);
+		for (var i = 0; i < toks.length; i++) {
+			var m = /^([URFDLB])(['2]?)@/.exec(toks[i]);
+			if (m) {
+				moves.push(m[1] + m[2]);
+			}
+		}
+		var ret = null;
+		if (moves.length > 0) {
+			// start state = inverse of the solution, so this works regardless of the scramble text
+			var c = new mathlib.CubieCube();
+			for (var i = moves.length - 1; i >= 0; i--) {
+				c.selfMoveStr(moves[i], true);
+			}
+			var face = crossSolvedFace(c);
+			var cnter = new MoveCounterHTM();
+			for (var i = 0; i < moves.length && !face; i++) {
+				var eff = c.selfMoveStr(moves[i], false);
+				if (eff != undefined) {
+					cnter.push(eff);
+				}
+				face = crossSolvedFace(c);
+			}
+			if (face) {
+				var inv = [];
+				for (var i = moves.length - 1; i >= 0; i--) {
+					var mv = moves[i];
+					inv.push(mv.length == 1 ? mv + "'" : (mv[1] == "'" ? mv[0] : mv));
+				}
+				var sols = cross.solve(cubeutil.parseScramble(inv.join(' '), 'FRUBLD'));
+				var sol = sols['DULRFB'.indexOf(face)] || [];
+				ret = {
+					face: face,
+					color: CROSS_COLOR[face],
+					yours: cnter.moveCnt,
+					optimal: sol.length,
+					solution: (CROSS_ROT[face] ? CROSS_ROT[face] + ' ' : '') + sol.join(' ').replace(/ +/g, ' ').trim()
+				};
+			}
+		}
+		crossCache[key] = ret;
+		return ret;
+	}
+
+	// identify the OLL/PLL/ZBLL case of one solve: {stepName: [caseName, imgSrc]}
+	var CASE_STEPS = {
+		cf4op: [['oll', 'cf4op_OLL', 'oll'], ['pll', 'cf4op_PLL', 'pll']],
+		cf3zb: [['zbll', 'cf3zb_ZBLL', 'zbll']]
+	};
+	var caseImg = $('<img>');
+
+	function getCaseInfo(method, idx) {
+		var ret = {};
+		var list = CASE_STEPS[method] || [];
+		for (var i = 0; i < list.length; i++) {
+			var caseData = stats.getExtraInfo('recons_' + list[i][1], idx);
+			if (!caseData || caseData[0] == undefined) {
+				continue;
+			}
+			var names = scrMgr.getExtra(list[i][2], 0) || [];
+			var imgGen = scrMgr.getExtra(list[i][2], 2);
+			var src = '';
+			if (imgGen && names[caseData[0]] != undefined) {
+				caseImg.removeAttr('src');
+				try {
+					imgGen(caseData[0], caseImg);
+					src = caseImg.attr('src') || '';
+				} catch (e) {} // e.g. a skip case with no picture
+			}
+			ret[list[i][0]] = [names[caseData[0]] || ('#' + caseData[0]), src];
+		}
+		return ret;
+	}
+
 	// data = [[name, insp, exec, turn], ...]
-	function renderResult(stepData, tidx, isPercent, scramble, solve) {
+	function renderResult(stepData, tidx, isPercent, scramble, solve, caseInfo, crossInfo) {
 		var maxSubt = 0;
 		var sumSubt = 0;
 		var stepSData = [];
@@ -197,12 +502,14 @@ var recons = execMain(function() {
 		var totIns = 0;
 		var totExec = 0;
 		var totMov = 0;
+		var totPre = 0;
 		var curSIdx = -1;
 		for (var i = 0; i < stepData.length; i++) {
 			var val = stepData[i];
 			totIns += val[1];
 			totExec += val[2];
 			totMov += val[3];
+			totPre += val[4] || 0;
 			var isSuperStep = sDataIdx[i] == sDataIdx[i + 1] && sDataIdx[i] != sDataIdx[i - 1];
 			if (isSuperStep) {
 				curSIdx = sDataIdx[i];
@@ -227,21 +534,36 @@ var recons = execMain(function() {
 				isPercent ? Math.round(val[1] / sumSubt * 1000) / 10 + '%' : kernel.pretty(val[1]),
 				isPercent ? Math.round(val[2] / sumSubt * 1000) / 10 + '%' : kernel.pretty(val[2]),
 				Math.round(val[3] * 10) / 10,
-				val[3] > 0 && val[1] + val[2] > 0 ? Math.round(val[3] / (val[1] + val[2]) * 10000 ) / 10 : 'N/A',
+				val[3] > 0 && val[1] + val[2] - (val[4] || 0) > 0 ? Math.round(val[3] / (val[1] + val[2] - (val[4] || 0)) * 10000 ) / 10 : 'N/A',
 				['oll', 'pll', 'zbll'].indexOf(val[0]) != -1 ? 'click' : ''
 			]));
+			if (val[0] == 'cross' && crossInfo) {
+				var diff = crossInfo.yours - crossInfo.optimal;
+				str.push('<tr data="xinfo"><td colspan=5 style="text-align:left;padding:0.1em 0.3em;font-size:0.8em;">' +
+					'&#8627; ' + crossInfo.color + ' cross: you <b>' + crossInfo.yours + '</b> &middot; optimal <b>' + crossInfo.optimal + '</b>' +
+					(diff > 0 ? ' <span style="opacity:0.7;">(+' + diff + ')</span>' : ' &#10003;') +
+					'<br><span style="opacity:0.8;">' + crossInfo.solution + '</span></td></tr>');
+			}
+			var cinfo = caseInfo && caseInfo[val[0]];
+			if (cinfo) {
+				str.push('<tr><td colspan=5 style="text-align:left;padding:0.1em 0.3em;font-size:0.8em;">' +
+					'&#8627; ' + val[0].toUpperCase() + ' case: <b>' + cinfo[0] + '</b>' +
+					(cinfo[1] ? ' <img src="' + cinfo[1] + '" style="display:inline-block;width:1.6em;height:1.6em;vertical-align:middle;">' : '') +
+					'</td></tr>');
+			}
 		}
 		var endTr = $('<tr>').append(tidx ? $('<td>').append(requestBack) : $('<td style="padding:0;">').append(rangeSelect),
 			'<td>' + (isPercent ? Math.round(totIns / sumSubt * 1000) / 10 + '%' : kernel.pretty(totIns)) + '</td>' +
 			'<td>' + (isPercent ? Math.round(totExec / sumSubt * 1000) / 10 + '%' : kernel.pretty(totExec)) + '</td>',
 			$('<td>').append((scramble || solve) ? reconsClick : Math.round(totMov * 10) / 10),
-			'<td>' + (totMov > 0 && totIns + totExec > 0 ? Math.round(totMov / (totIns + totExec) * 10000 ) / 10 : 'N/A') + '</td>');
+			'<td>' + (totMov > 0 && totIns + totExec - totPre > 0 ? Math.round(totMov / (totIns + totExec - totPre) * 10000 ) / 10 : 'N/A') + '</td>');
 		table.empty().append(tableTh);
 		tableTh.after(str.join(''), endTr);
 		rangeSelect.unbind('change').change(procClick);
 		methodSelect.unbind('change').change(procClick);
 		table.unbind('click').click(procClick);
 		requestBack.text('No.' + tidx);
+		applySize();
 		if (scramble || solve) {
 			reconsClick.children('a').attr('href', cubeutil.getAlgCubingUrl(solve, scramble, tools.getCurPuzzle())).text(Math.round(totMov * 10) / 10);
 		}
@@ -258,16 +580,24 @@ var recons = execMain(function() {
 		methodSelect.unbind('change').change(procClick);
 		table.unbind('click').click(procClick);
 		requestBack.text('---');
+		applySize();
 	}
 
 	function execFunc(fdiv, signal) {
 		if (!(isEnable = (fdiv != undefined))) {
+			if (curFdiv) {
+				curFdiv.css({ width: '', height: '', 'max-height': '' });
+				curFdiv = undefined;
+			}
+			$(TIMER_SEL).css({ transform: '', 'transform-origin': '' });
 			return;
 		}
 		if (/^scr/.exec(signal)) {
 			return;
 		}
-		fdiv.empty().append(div.append(table));
+		curFdiv = fdiv;
+		fdiv.empty().append(div.append(grip, table));
+		applySize();
 		update();
 	}
 
@@ -291,8 +621,12 @@ var recons = execMain(function() {
 			var curData = data[i] || [0, 0, 0, 0];
 			stepData.push([steps[i], curData[1] - curData[0], curData[2] - curData[1], curData[3]]);
 		}
+		if (stepData.length) {
+			stepData[0][4] = rec.preInsp || 0;
+		}
 		var solve = cubeutil.getPrettyReconstruction(rec.rawMoves, method).prettySolve;
-		renderResult(stepData, value[1] + 1, isPercent, times[1], solve);
+		renderResult(stepData, value[1] + 1, isPercent, times[1], solve, getCaseInfo(method, value[1]),
+			method != 'roux' ? getCrossInfo(times) : null);
 	}
 
 	function update() {
@@ -321,6 +655,7 @@ var recons = execMain(function() {
 		method = method.replace('%', '');
 		var steps = cubeutil.getStepNames(method);
 		var nvalid = 0;
+		var totPreInsp = 0;
 		var stepData = [];
 		for (var s = nsolv - 1; s >= nsolv - nrec; s--) {
 			var rec = stats.getExtraInfo('recons_' + method, s);
@@ -329,6 +664,7 @@ var recons = execMain(function() {
 			}
 			var data = rec.data;
 			nvalid++;
+			totPreInsp += rec.preInsp || 0;
 			for (var i = steps.length - 1; i >= 0; i--) {
 				var curData = data[i] || [0, 0, 0, 0];
 				var sidx = steps.length - i - 1;
@@ -347,9 +683,11 @@ var recons = execMain(function() {
 			stepData[i][2] /= nvalid;
 			stepData[i][3] /= nvalid;
 		}
+		stepData[0][4] = totPreInsp / nvalid;
 		if (nrec == 1) {
 			var solve = cubeutil.getPrettyReconstruction(rec.rawMoves, method).prettySolve;
-			renderResult(stepData, null, isPercent, stats.timesAt(nsolv - 1)[1], solve);
+			renderResult(stepData, null, isPercent, stats.timesAt(nsolv - 1)[1], solve, getCaseInfo(method, nsolv - 1),
+				method != 'roux' ? getCrossInfo(stats.timesAt(nsolv - 1)) : null);
 		} else {
 			renderResult(stepData, null, isPercent);
 		}

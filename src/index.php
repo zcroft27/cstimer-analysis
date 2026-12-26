@@ -85,6 +85,7 @@
   <script type="text/javascript" src="js/hardware/stackmat.js"></script>
   <script type="text/javascript" src="js/tools/stackmatutil.js"></script>
   <script type="text/javascript" src="js/hardware/bluetooth.js"></script>
+  <script type="text/javascript" src="js/hardware/gyroutil.js"></script>
   <script type="text/javascript" src="js/hardware/giikercube.js"></script>
   <script type="text/javascript" src="js/hardware/gocube.js"></script>
   <script type="text/javascript" src="js/hardware/gancube.js"></script>

@@ -7,6 +7,9 @@ var replay = execMain(function() {
 	var options = {};;
 	var rawRecons;
 	var autoOri = true;
+	var gyroTrack = null; // compact orientation track recorded by gyroutil, or null
+	var useGyro = true;
+	var gyroSpan;
 
 	var rangeTime;
 	var txtTime;
@@ -133,6 +136,11 @@ var replay = execMain(function() {
 				logohint.push.bind(logohint, LGHINT_LINKCOPY),
 				logohint.push.bind(logohint, LGHINT_COPYFAIL)
 			);
+		} else if (key == 'g') {
+			useGyro = !useGyro;
+			gyroSpan.html(useGyro ? 'Gyro: on' : 'Gyro: off');
+			goToStep(0);
+			parseRecons(rawRecons);
 		} else if (key == 'o') {
 			autoOri = !autoOri;
 			if (autoOri) {
@@ -170,6 +178,7 @@ var replay = execMain(function() {
 		var lastTs = playMoves.length > 0 ? playMoves.at(-1)[1] : 0;
 		curTime = Math.min(curTime, normTime(lastTs));
 		rangeTime.val(normTime(curTime, true));
+		updateGyro();
 		txtTime.html((curTime >= 0 ? kernel.pretty(normTime(curTime, true)) : '--') + '/' + kernel.pretty(lastTs));
 		updateMoveTd();
 		if (curTime >= normTime(lastTs)) {
@@ -178,6 +187,17 @@ var replay = execMain(function() {
 		if (status == 1) {
 			requestAnimFrame(updateTime);
 		}
+	}
+
+	function updateGyro() {
+		if (!puzzleObj || !puzzleObj.setOrientation) {
+			return;
+		}
+		if (!gyroTrack || !useGyro) {
+			puzzleObj.setOrientation(null);
+			return;
+		}
+		puzzleObj.setOrientation(gyroutil.trackAtSmooth(gyroTrack, Math.max(0, normTime(curTime, true))));
 	}
 
 	function updateMoveTd() {
@@ -209,7 +229,7 @@ var replay = execMain(function() {
 	}
 
 	function fixMoveOri(move, isInit) {
-		if (!autoOri || !/^\d+$/.exec(puzzle)) {
+		if (!autoOri || !/^\d+$/.exec(puzzle) || (gyroTrack && useGyro)) {
 			return isInit ? [] : move;
 		}
 		var targetOri = kernel.getProp('giiOri');
@@ -271,7 +291,10 @@ var replay = execMain(function() {
 		startPlayMoves();
 	}
 
-	function popupReplay(scramble, recons, _puzzle) {
+	function popupReplay(scramble, recons, _puzzle, _gyroTrack) {
+		gyroTrack = Array.isArray(_gyroTrack) && _gyroTrack.length >= 10 ? _gyroTrack : null;
+		gyroSpan.html(useGyro ? 'Gyro: on' : 'Gyro: off');
+		gyroSpan.add(gyroSpan.next()).toggle(!!gyroTrack);
 		puzzle = _puzzle || tools.puzzleType(tools.getCurScramble()[0]) || '333';
 		// Accept scramble types (222so) or puzzle ids (222)
 		if (tools.puzzleType(puzzle)) {
@@ -331,6 +354,7 @@ var replay = execMain(function() {
 		div.append(
 			$('<tr>').append($('<td>').append(
 				spanTpl(['o', vrcOriStr[1]]), '| ',
+				gyroSpan = $(spanTpl(['g', 'Gyro: on'])), $('<span>| </span>'),
 				algSpan, ' |',
 				spanTpl(['a', VRCREPLAY_SHARE])
 			)),

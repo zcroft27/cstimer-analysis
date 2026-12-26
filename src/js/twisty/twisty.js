@@ -395,6 +395,21 @@ window.twistyjs = (function() {
 		}
 		*/
 
+		this.setOrientation = function(q) {
+			if (!twisty || !twisty._3d || !renderer || !camera) {
+				return;
+			}
+			var obj = twisty._3d;
+			obj.useQuaternion = true;
+			if (q) {
+				obj.quaternion.set(q[0], q[1], q[2], q[3]);
+			} else {
+				obj.quaternion.set(0, 0, 0, 1);
+			}
+			obj.matrixAutoUpdate = true;
+			render();
+		};
+
 		this.cam = function(deltaTheta) {
 			moveCameraDelta(deltaTheta, 0);
 		}

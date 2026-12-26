@@ -18,6 +18,11 @@ var puzzleFactory = execMain(function() {
 		return this.twistyScene.resize();
 	};
 
+	// q: [x, y, z, w] whole-puzzle orientation, or null for the default
+	Puzzle.prototype.setOrientation = function(q) {
+		return this.twistyScene.setOrientation && this.twistyScene.setOrientation(q);
+	};
+
 	Puzzle.prototype.addMoves = function(args) {
 		return this.twistyScene.addMoves(args);
 	};
@@ -119,6 +124,7 @@ var puzzleFactory = execMain(function() {
 			options["faceColors"] = $.col2std(kernel.getProp("colcube"), [3, 4, 5, 0, 1, 2]); // U L F D L B
 			options["dimension"] = ~~puzzle.slice(4) || 3;
 			options["stickerWidth"] = 1.7;
+			options["solid"] = kernel.getProp("vrcSolid", true);
 		} else if (puzzle == "skb") {
 			options["type"] = "skewb";
 			options["faceColors"] = $.col2std(kernel.getProp("colskb"), [0, 5, 4, 2, 1, 3]);

@@ -86,6 +86,7 @@ help.js \
 hardware/stackmat.js \
 tools/stackmatutil.js \
 hardware/bluetooth.js \
+hardware/gyroutil.js \
 hardware/giikercube.js \
 hardware/gocube.js \
 hardware/gancube.js \
