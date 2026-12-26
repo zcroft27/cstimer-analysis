@@ -465,7 +465,12 @@ execMain(function(timer) {
 				updateGyroBtn();
 			}
 		});
-		setInterval(updateGyroBtn, 5000); // hide again once gyro data stops (e.g. cube disconnected)
+		// re-check every 2s: gyro data can stop (disconnect), and the battery level often arrives while the cube
+		// is still connecting (isConnected() false), so it would otherwise stay hidden until the next solve
+		setInterval(function() {
+			updateGyroBtn();
+			updateBattery();
+		}, 2000);
 		kernel.regListener('giikerVRC', 'property', function(signal, value) {
 			if (enableVRC) {
 				giikerVRC.resetVRC(true, true, curPuzzle);
