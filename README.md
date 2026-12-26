@@ -4,7 +4,12 @@ Professional Speedcubing/Training Timer
 
 # Modifications in This Copy
 
-This repository is a modified copy of [csTimer](https://github.com/cs0x7f/cstimer) by Shuang Chen, distributed under the same GPLv3 license. The changes, made in December 2026, add pause analysis and cross analysis to the Reconstruct tool. They are described in [ANALYSIS.md](ANALYSIS.md). Everything below the "Start It Locally" section is the upstream README, unchanged.
+This repository is a modified copy of [csTimer](https://github.com/cs0x7f/cstimer) by Shuang Chen, distributed under the same GPLv3 license. The changes, made in December 2026, add pause analysis and cross analysis to the Reconstruct tool (described in [ANALYSIS.md](ANALYSIS.md)), plus:
+
+- Smart cubes (GAN): the solve replay and live cube follow the cube's gyroscope, with a reset-orientation button; spacebar start/stop (hold until green) instead of first-move/last-move timing; a battery readout; a solid (non see-through) virtual cube.
+- Reconstruct: pre-solve inspection counts as the cross's inspection, the OLL/PLL case of the solve is shown with its picture, your cross is compared with the optimal cross, and the panel can be resized by dragging its top-left corner.
+
+This copy is hosted at https://timer.zachlearns.com. It is not affiliated with or endorsed by cstimer.net; the original is at https://cstimer.net. Everything below the "Start It Locally" section is the upstream README, unchanged.
 
 # Start It Locally
 
