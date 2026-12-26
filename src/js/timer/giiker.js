@@ -34,8 +34,12 @@ execMain(function(timer) {
 	var batteryDiv = $('<div style="text-align:center;font:bold 13px Arial,sans-serif;display:none;position:relative;z-index:20;margin-bottom:2px;">');
 	var batteryLevel = 0;
 
+	function isSolving() { // inspection or solving: keep the area above the cube clear
+		return timer.status() != -1;
+	}
+
 	function updateBattery() {
-		if (!enableVRC || !batteryLevel || !GiikerCube.isConnected()) {
+		if (!enableVRC || !batteryLevel || !GiikerCube.isConnected() || isSolving()) {
 			batteryDiv.hide();
 			return;
 		}
@@ -48,7 +52,7 @@ execMain(function(timer) {
 	}
 
 	function updateGyroBtn() {
-		gyroResetBtn.toggle(enableVRC && gyroutil.isActive());
+		gyroResetBtn.toggle(enableVRC && gyroutil.isActive() && !isSolving());
 	}
 	var spaceSolved = false; // space mode: cube is solved, waiting for the spacebar to stop
 	var lastSpaceStop = 0;
@@ -335,6 +339,8 @@ execMain(function(timer) {
 			gyroutil.cancelRecord();
 		}
 		timer.status(cubeutil.getStepCount(solvingMethod));
+		updateGyroBtn();
+		updateBattery();
 		rawMoves = [];
 		for (var i = 0; i < timer.status(); i++) {
 			rawMoves[i] = [];
@@ -359,6 +365,8 @@ execMain(function(timer) {
 			timer.curTime()[0] = -1;
 		}
 		timer.status(-1);
+		updateGyroBtn();
+		updateBattery();
 		spaceSolved = false;
 		giikerutil.reSync();
 		timer.lcd.fixDisplay(false, true);
@@ -423,6 +431,8 @@ execMain(function(timer) {
 				giikerutil.markScrambled(true);
 			}
 			timer.status(-2);
+			updateGyroBtn();
+			updateBattery();
 			timer.startTime(now);
 			timer.lcd.reset(enableVRC);
 			timer.lcd.fixDisplay(true, true);
@@ -502,6 +512,8 @@ execMain(function(timer) {
 					finishSolve(true, now);
 				} else {
 					timer.status(-1);
+					updateGyroBtn();
+					updateBattery();
 					giikerutil.reSync();
 					timer.lcd.fixDisplay(false, true);
 				}

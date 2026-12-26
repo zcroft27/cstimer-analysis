@@ -47,6 +47,89 @@ var replay = execMain(function() {
 		}
 	}
 	var presetSpans;
+
+	// live step splits (3x3 CFOP): which step the replay is in, each step's duration, pauses and running total
+	var splitsTd;
+	var splits = null; // [{name, start, end, moves, pauseCnt, pauseTime}] in solve ms, first step first
+	var splitsKey = '';
+
+	function calcSplits(reconsStr) {
+		if (puzzle != '333' || typeof recons == 'undefined' || !recons.calcRecons || !/@\d+/.test(reconsStr || '')) {
+			return null;
+		}
+		var method = 'cf4op';
+		var rec;
+		try {
+			rec = recons.calcRecons([[0, 1], '', '', 0, [reconsStr, '333']], method);
+		} catch (e) {
+			return null;
+		}
+		if (!rec) {
+			return null;
+		}
+		var names = cubeutil.getStepNames(method);
+		var pauseT = ~~kernel.getProp('rcPauseT', 400) || 400;
+		var ret = [];
+		for (var i = names.length - 1; i >= 0; i--) {
+			var d = rec.data[i];
+			if (!d) {
+				continue;
+			}
+			var pauses = recons.calcStepPauses ? recons.calcStepPauses(d[5] || [], pauseT) : [0, 0];
+			ret.push({ name: names[i], start: d[0], end: d[2], moves: d[3], pauseTime: pauses[0], pauseCnt: pauses[1] });
+		}
+		return ret.length ? ret : null;
+	}
+
+	function updateSplits() {
+		if (!splitsTd) {
+			return;
+		}
+		if (!splits) {
+			splitsTd.hide();
+			return;
+		}
+		var t = Math.max(-1, normTime(curTime, true));
+		var key = '';
+		var rows = [];
+		var tdS = '<td style="padding:0.1em 0.35em;text-align:right;">';
+		for (var i = 0; i < splits.length; i++) {
+			var sp = splits[i];
+			var state = sp.moves == 0 ? 'skip' : t >= sp.end ? 'done' : t >= sp.start ? 'live' : 'todo';
+			var dur = state == 'done' || state == 'skip' ? sp.end - sp.start : state == 'live' ? t - sp.start : -1;
+			var pauseCnt = 0, pauseTime = 0;
+			if (state == 'done') {
+				pauseCnt = sp.pauseCnt;
+				pauseTime = sp.pauseTime;
+			}
+			var cells = [
+				'<td style="padding:0.1em 0.35em;text-align:left;">' + (state == 'live' ? '&#9654; ' : state == 'done' ? '&#10003; ' : '&nbsp;&nbsp; ') + sp.name + '</td>',
+				tdS + (state == 'skip' ? 'skip' : dur >= 0 ? kernel.pretty(dur) : '&ndash;') + '</td>',
+				tdS + (state == 'done' && pauseCnt ? pauseCnt + ' / ' + kernel.pretty(pauseTime) : state == 'done' ? '0' : '&ndash;') + '</td>'
+			];
+			key += state + (state == 'live' ? Math.floor(t / 10) : '') + ',';
+			rows.push('<tr style="' + (state == 'live' ? 'font-weight:bold;background:rgba(255,220,0,0.35);' : state == 'todo' ? 'opacity:0.45;' : '') + '">' + cells.join('') + '</tr>');
+		}
+		if (key == splitsKey) {
+			return;
+		}
+		splitsKey = key;
+		var last = splits.at(-1);
+		var totPause = 0, totPauseCnt = 0;
+		for (var i = 0; i < splits.length; i++) {
+			if (t >= splits[i].end) {
+				totPause += splits[i].pauseTime;
+				totPauseCnt += splits[i].pauseCnt;
+			}
+		}
+		splitsTd.show().html('<table style="border-collapse:collapse;font-family:monospace;font-size:0.8em;white-space:nowrap;">' +
+			'<tr style="opacity:0.7;"><th style="text-align:left;padding:0 0.35em;">step</th><th style="padding:0 0.35em;">time</th>' +
+			'<th style="padding:0 0.35em;" title="pauses longer than ' + (~~kernel.getProp('rcPauseT', 400) || 400) + 'ms: count / total">pauses</th></tr>' +
+			rows.join('') +
+			'<tr style="border-top:1px solid #888;font-weight:bold;"><td style="padding:0.1em 0.35em;text-align:left;">total</td>' +
+			tdS + kernel.pretty(Math.max(0, Math.min(t, last.end))) + '<span style="opacity:0.6;font-weight:normal;"> / ' + kernel.pretty(last.end) + '</span></td>' +
+			tdS + (totPauseCnt ? totPauseCnt + ' / ' + kernel.pretty(totPause) : '0') + '</td></tr></table>');
+	}
 	var txtSpeed;
 	var shareURL;
 	var algSpan;
@@ -209,6 +292,7 @@ var replay = execMain(function() {
 		curTime = Math.min(curTime, normTime(lastTs));
 		rangeTime.val(normTime(curTime, true));
 		updateGyro();
+		updateSplits();
 		txtTime.html((curTime >= 0 ? kernel.pretty(normTime(curTime, true)) : '--') + '/' + kernel.pretty(lastTs));
 		updateMoveTd();
 		if (curTime >= normTime(lastTs)) {
@@ -279,6 +363,10 @@ var replay = execMain(function() {
 
 	function parseRecons(recons) {
 		rawRecons = recons;
+		if (splitsKey != 'off') {
+			splits = calcSplits(recons);
+			splitsKey = '';
+		}
 		algSpan.attr('href', cubeutil.getAlgCubingUrl(
 			(recons || '').replace(/@(\d+)/g, '/*$1*/').replace(/-/g, '&#45;'),
 			curScramble || '',
@@ -358,6 +446,10 @@ var replay = execMain(function() {
 				}
 				puzzleObj.resize();
 				baseTurnDuration = turnDuration == null ? undefined : turnDuration;
+				splitsKey = turnDuration == null ? '' : 'off'; // cross-only replays from the Reconstruct table: no splits
+				if (splitsKey == 'off') {
+					splits = null;
+				}
 				applyTurnSpeed();
 				scrMoves = puzzleObj.parseScramble(scramble);
 				puzzleObj.applyMoves(scrMoves);
@@ -383,6 +475,7 @@ var replay = execMain(function() {
 		algSpan = $('<a target="_blank">\u23efAlg</a>');
 		playSpan = $(spanTpl(['p', '\ue800']));
 		moveSeqTd = $('<td style="width:0%;font-family:monospace;white-space:pre;">');
+		splitsTd = $('<td style="width:0%;vertical-align:middle;padding-left:0.5em;">').hide();
 		div.append(
 			$('<tr>').append($('<td>').append(
 				spanTpl(['o', vrcOriStr[1]]), '| ',
@@ -390,7 +483,7 @@ var replay = execMain(function() {
 				algSpan, ' |',
 				spanTpl(['a', VRCREPLAY_SHARE])
 			)),
-			$('<tr>').append(puzzleDiv, moveSeqTd),
+			$('<tr>').append(puzzleDiv, moveSeqTd, splitsTd),
 			$('<tr>').append($('<td style="display:flex;justify-content:center;">').append(txtSpeed, ' ', rangeTime, ' ', txtTime)),
 			$('<tr>').append($('<td style="font-size:0.8em;">').append('Slow-mo: ',
 				presetSpans = $(SLOWMO_PRESETS.map(function(sp) {
