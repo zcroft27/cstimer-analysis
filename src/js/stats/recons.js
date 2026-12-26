@@ -109,6 +109,26 @@ var recons = execMain(function() {
 			{ left: minX, top: minY, right: p.left, bottom: window.innerHeight },
 			{ left: minX, top: minY, right: window.innerWidth, bottom: p.top }
 		];
+		// carve the live 3D cube (and its battery/reset bar) out of the free space so the digits never land behind it
+		$('#container canvas:visible, .gyroreset:visible').each(function() {
+			var o = this.getBoundingClientRect();
+			if (o.width <= 0 || o.height <= 0) {
+				return;
+			}
+			var next = [];
+			for (var i = 0; i < regions.length; i++) {
+				var r = regions[i];
+				if (!(o.left < r.right && r.left < o.right && o.top < r.bottom && r.top < o.bottom)) {
+					next.push(r);
+					continue;
+				}
+				next.push({ left: r.left, top: r.top, right: Math.min(r.right, o.left), bottom: r.bottom }); // left of it
+				next.push({ left: Math.max(r.left, o.right), top: r.top, right: r.right, bottom: r.bottom }); // right of it
+				next.push({ left: r.left, top: r.top, right: r.right, bottom: Math.min(r.bottom, o.top) }); // above it
+				next.push({ left: r.left, top: Math.max(r.top, o.bottom), right: r.right, bottom: r.bottom }); // below it
+			}
+			regions = next;
+		});
 		var bw = b.right - b.left, bh = b.bottom - b.top;
 		var best = null, bestK = 0;
 		for (var i = 0; i < regions.length; i++) {
@@ -118,7 +138,7 @@ var recons = execMain(function() {
 				continue;
 			}
 			var k = Math.min(1, rw / bw, rh / bh);
-			if (k > bestK) {
+			if (k > bestK + 0.01) {
 				bestK = k;
 				best = r;
 			}
@@ -180,10 +200,17 @@ var recons = execMain(function() {
 			applySize();
 			e.stopPropagation();
 		}).on('click mouseup touchend keydown keyup', function(e) {
+			if (e.type != 'click' && e.type != 'keydown' && e.type != 'keyup') {
+				drag = null;
+			}
 			e.stopPropagation();
 		});
 		$(document).on('mousemove touchmove', function(e) {
 			if (!drag) {
+				return;
+			}
+			if (e.type == 'mousemove' && e.buttons === 0) {
+				drag = null; // button was released somewhere we did not hear about (outside the window, etc.)
 				return;
 			}
 			var p = pt(e);
@@ -194,6 +221,9 @@ var recons = execMain(function() {
 			applySize();
 			e.preventDefault();
 		}).on('mouseup touchend touchcancel', function() {
+			drag = null;
+		});
+		$(window).on('blur', function() {
 			drag = null;
 		});
 	})();
