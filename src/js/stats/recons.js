@@ -1465,3 +1465,152 @@ var scatter = execMain(function() {
 	}
 
 });
+
+// Reconstruct > averages: per-session averages of each CFOP step (cross, per F2L pair, last layer),
+// recognition vs turning, inspection, pauses and TPS, from smart-cube (or virtual cube) solves
+var reconsAvg = execMain(function() {
+	var isEnable = false;
+	var div = $('<div style="font-size:0.7em;">');
+	var rangeSelect = $('<select>');
+	var table = $('<table class="table">');
+	var RANGES = [['all', 'session'], ['100', 'last 100'], ['50', 'last 50'], ['12', 'last 12'], ['5', 'last 5']];
+	for (var i = 0; i < RANGES.length; i++) {
+		rangeSelect.append($('<option>').val(RANGES[i][0]).text(RANGES[i][1]));
+	}
+
+	function fmt(ms) {
+		return ms == null || isNaN(ms) ? '-' : kernel.pretty(Math.round(ms));
+	}
+
+	function r1(x) {
+		return isNaN(x) ? '-' : Math.round(x * 10) / 10;
+	}
+
+	function update() {
+		if (!isEnable) {
+			return;
+		}
+		var method = 'cf4op';
+		var names = cubeutil.getStepNames(method); // pll, oll, f2l-4 .. f2l-1, cross
+		var nsolv = stats.getTimesStatsTable().timesLen;
+		var range = rangeSelect.val() || 'all';
+		var nrec = range == 'all' ? nsolv : Math.min(~~range, nsolv);
+		var pauseT = ~~kernel.getProp('rcPauseT', 400) || 400;
+		// per step accumulators: [time, recog, exec, moves, pauseTime, pauseCnt]
+		var acc = {};
+		names.forEach(function(n) {
+			acc[n] = [0, 0, 0, 0, 0, 0];
+		});
+		var n = 0, totTime = 0, totMoves = 0, totInsp = 0, nInsp = 0, totPause = 0, totPauseCnt = 0;
+		for (var s = nsolv - 1; s >= nsolv - nrec; s--) {
+			var rec = stats.getExtraInfo('recons_' + method, s);
+			if (!rec || !rec.data) {
+				continue;
+			}
+			n++;
+			var solveEnd = 0;
+			for (var i = 0; i < names.length; i++) {
+				var d = rec.data[i];
+				if (!d) {
+					continue;
+				}
+				// the cross step starts at -inspection; measure it from the start of the solve instead
+				var start = names[i] == 'cross' ? 0 : d[0];
+				var first = Math.max(start, Math.min(d[1], d[2]));
+				var p = recons.calcStepPauses(d[5] || [], pauseT);
+				var a = acc[names[i]];
+				a[0] += d[2] - start;
+				a[1] += first - start;
+				a[2] += d[2] - first;
+				a[3] += d[3];
+				a[4] += p[0];
+				a[5] += p[1];
+				totMoves += d[3];
+				totPause += p[0];
+				totPauseCnt += p[1];
+				solveEnd = Math.max(solveEnd, d[2]);
+			}
+			totTime += solveEnd;
+			if (rec.preInsp > 0) {
+				totInsp += rec.preInsp;
+				nInsp++;
+			}
+		}
+		table.empty();
+		if (n == 0) {
+			table.append('<tr><td>' + TOOLS_RECONS_NODATA + '</td></tr>');
+			return;
+		}
+		var avgTot = totTime / n;
+		function sum(keys, idx) {
+			var t = 0;
+			keys.forEach(function(k) {
+				t += acc[k][idx];
+			});
+			return t / n;
+		}
+		var pairs = ['f2l-1', 'f2l-2', 'f2l-3', 'f2l-4'];
+		var rows = [
+			['cross', ['cross'], 1],
+			['F2L', pairs, 1],
+			['&nbsp;&nbsp;per pair', pairs, 4],
+			['last layer', ['oll', 'pll'], 1],
+			['&nbsp;&nbsp;OLL', ['oll'], 1],
+			['&nbsp;&nbsp;PLL', ['pll'], 1]
+		];
+		var td = '<td style="text-align:right;padding:0.1em 0.4em;">';
+		var html = '<tr><th style="text-align:left;">step</th><th>time</th><th>%</th><th title="time before the first turn of the step (recognition / lookahead)">recog</th>' +
+			'<th>turning</th><th>moves</th><th title="pauses longer than ' + pauseT + 'ms: total time (count)">pauses</th></tr>';
+		rows.forEach(function(row) {
+			var div_ = row[2];
+			var time = sum(row[1], 0) / div_;
+			html += '<tr><td style="text-align:left;padding:0.1em 0.4em;white-space:nowrap;">' + row[0] + '</td>' +
+				td + '<b>' + fmt(time) + '</b></td>' +
+				td + r1(time / avgTot * 100) + '%</td>' +
+				td + fmt(sum(row[1], 1) / div_) + '</td>' +
+				td + fmt(sum(row[1], 2) / div_) + '</td>' +
+				td + r1(sum(row[1], 3) / div_) + '</td>' +
+				td + fmt(sum(row[1], 4) / div_) + ' (' + r1(sum(row[1], 5) / div_) + ')</td></tr>';
+		});
+		html += '<tr style="border-top:1px solid #888;"><td style="text-align:left;padding:0.1em 0.4em;"><b>solve</b></td>' +
+			td + '<b>' + fmt(avgTot) + '</b></td>' + td + '100%</td>' +
+			td + fmt(sum(names, 1)) + '</td>' + td + fmt(sum(names, 2)) + '</td>' +
+			td + r1(totMoves / n) + '</td>' + td + fmt(totPause / n) + ' (' + r1(totPauseCnt / n) + ')</td></tr>';
+		var tps = totMoves / totTime * 1000;
+		var pureTps = totMoves / Math.max(1, totTime - totPause) * 1000;
+		html += '<tr><td colspan=7 style="text-align:left;padding:0.3em 0.4em;font-size:0.85em;line-height:1.5;">' +
+			n + ' solve' + (n == 1 ? '' : 's') + ' with move data' +
+			(nInsp ? ' &middot; inspection <b>' + fmt(totInsp / nInsp) + '</b>' : '') +
+			' &middot; pauses <b>' + r1(totPause / totTime * 100) + '%</b> of solve time' +
+			' &middot; TPS <b>' + r1(tps) + '</b> (' + r1(pureTps) + ' without pauses)' +
+			'</td></tr>';
+		table.html(html);
+	}
+
+	function execFunc(fdiv, signal) {
+		if (!(isEnable = (fdiv != undefined))) {
+			return;
+		}
+		if (/^scr/.exec(signal)) {
+			return;
+		}
+		rangeSelect.val(kernel.getProp('rcAvgRange', 'all'));
+		fdiv.empty().append(div.empty().append($('<div style="text-align:left;margin-bottom:0.2em;">').append('CFOP averages: ', rangeSelect), table));
+		rangeSelect.unbind('change').change(function() {
+			kernel.setProp('rcAvgRange', rangeSelect.val());
+			update();
+		});
+		update();
+	}
+
+	$(function() {
+		if (typeof tools != "undefined") {
+			tools.regTool('reconsavg', TOOLS_RECONS + '>averages', execFunc);
+		}
+		stats.regUtil('reconsavg', update);
+	});
+
+	return {
+		update: update
+	};
+});
