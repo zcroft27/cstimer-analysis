@@ -48,6 +48,95 @@ var replay = execMain(function() {
 	}
 	var presetSpans;
 
+	// drag to look around: a user rotation (world frame) applied on top of the replay's orientation
+	var userQ = [0, 0, 0, 1]; // [x, y, z, w]
+	var snapSpan;
+	var snapAnim = 0;
+
+	function qmul(a, b) {
+		return [
+			a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+			a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+			a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+			a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
+		];
+	}
+
+	function qaxis(x, y, z, ang) {
+		var s = Math.sin(ang / 2);
+		return [x * s, y * s, z * s, Math.cos(ang / 2)];
+	}
+
+	function qnorm(q) {
+		var n = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+		return [q[0] / n, q[1] / n, q[2] / n, q[3] / n];
+	}
+
+	function isUserRotated() {
+		return Math.abs(userQ[3]) < 0.9999;
+	}
+
+	function setUserQ(q) {
+		userQ = qnorm(q);
+		snapSpan && snapSpan.toggle(isUserRotated());
+		updateGyro();
+	}
+
+	function snapBack() {
+		var from = userQ.slice();
+		var t0 = $.now();
+		var dur = 250;
+		cancelAnimationFrame(snapAnim);
+		(function step() {
+			var k = Math.min(1, ($.now() - t0) / dur);
+			k = k * (2 - k); // ease out
+			var to = [0, 0, 0, from[3] < 0 ? -1 : 1];
+			setUserQ(k >= 1 ? [0, 0, 0, 1] : [from[0] * (1 - k), from[1] * (1 - k), from[2] * (1 - k), from[3] * (1 - k) + to[3] * k]);
+			if (k < 1) {
+				snapAnim = requestAnimationFrame(step);
+			}
+		})();
+	}
+
+	function bindDragRotate(elem) {
+		var last = null;
+
+		function pt(e) {
+			var oe = e.originalEvent || e;
+			var t = oe.touches && oe.touches.length ? oe.touches[0] : oe;
+			return [t.clientX, t.clientY];
+		}
+		elem.css('cursor', 'grab').on('mousedown touchstart', function(e) {
+			if (!puzzleObj) {
+				return;
+			}
+			last = pt(e);
+			cancelAnimationFrame(snapAnim);
+			elem.css('cursor', 'grabbing');
+			e.preventDefault();
+		});
+		$(document).on('mousemove touchmove', function(e) {
+			if (!last) {
+				return;
+			}
+			var p = pt(e);
+			var dx = p[0] - last[0], dy = p[1] - last[1];
+			last = p;
+			// camera sits at angle theta around the vertical axis (vrcOri), so "screen right" is (cos, 0, -sin)
+			var theta = (~~(kernel.getProp('vrcOri', '6,12') + '').split(',')[0] - 6) * Math.PI * 2 / 48;
+			var k = 0.01;
+			var q = qmul(qaxis(0, 1, 0, dx * k), userQ);
+			q = qmul(qaxis(Math.cos(theta), 0, -Math.sin(theta), dy * k), q);
+			setUserQ(q);
+			e.preventDefault();
+		}).on('mouseup touchend touchcancel', function() {
+			if (last) {
+				last = null;
+				elem.css('cursor', 'grab');
+			}
+		});
+	}
+
 	// live step splits (3x3 CFOP): which step the replay is in, each step's duration, pauses and running total
 	var splitsTd;
 	var splits = null; // [{name, start, end, moves, pauseCnt, pauseTime}] in solve ms, first step first
@@ -244,6 +333,13 @@ var replay = execMain(function() {
 			setSpeedIdx(speedIdx - 1, ctime, _status == 1);
 		} else if (key && key.startsWith('sp:')) {
 			setSpeedIdx(speeds.indexOf(+key.slice(3)), ctime, _status == 1);
+		} else if (key == 'snap') {
+			snapBack();
+			if (_status == 1) {
+				setStatus(1);
+				startPlayMoves();
+			}
+			return;
 		} else if (key == 'a') {
 			$.clipboardCopy(shareURL).then(
 				logohint.push.bind(logohint, LGHINT_LINKCOPY),
@@ -307,11 +403,12 @@ var replay = execMain(function() {
 		if (!puzzleObj || !puzzleObj.setOrientation) {
 			return;
 		}
-		if (!gyroTrack || !useGyro) {
-			puzzleObj.setOrientation(null);
+		var base = gyroTrack && useGyro ? gyroutil.trackAtSmooth(gyroTrack, Math.max(0, normTime(curTime, true))) : null;
+		if (!isUserRotated()) {
+			puzzleObj.setOrientation(base);
 			return;
 		}
-		puzzleObj.setOrientation(gyroutil.trackAtSmooth(gyroTrack, Math.max(0, normTime(curTime, true))));
+		puzzleObj.setOrientation(qmul(userQ, base || [0, 0, 0, 1]));
 	}
 
 	function updateMoveTd() {
@@ -410,6 +507,8 @@ var replay = execMain(function() {
 	}
 
 	function popupReplay(scramble, recons, _puzzle, _gyroTrack, turnDuration) {
+		userQ = [0, 0, 0, 1];
+		snapSpan && snapSpan.hide();
 		gyroTrack = Array.isArray(_gyroTrack) && _gyroTrack.length >= 10 ? _gyroTrack : null;
 		gyroSpan.html(useGyro ? 'Gyro: on' : 'Gyro: off');
 		gyroSpan.add(gyroSpan.next()).toggle(!!gyroTrack);
@@ -467,7 +566,8 @@ var replay = execMain(function() {
 
 	$(function() {
 		div = $('<table style="height:98%">');
-		puzzleDiv = $('<td style="height:80%">');
+		puzzleDiv = $('<td style="height:80%" title="Drag to look around">');
+		bindDragRotate(puzzleDiv);
 		var spanTpl = $.format.bind(null, '<span class="click playbutton" data="{0}">{1}</span>');
 		rangeTime = $('<input type="range" style="width:50%;" data="r">');
 		txtTime = $('<span style="user-select:none;"></span>');
@@ -481,7 +581,8 @@ var replay = execMain(function() {
 				spanTpl(['o', vrcOriStr[1]]), '| ',
 				gyroSpan = $(spanTpl(['g', 'Gyro: on'])), $('<span>| </span>'),
 				algSpan, ' |',
-				spanTpl(['a', VRCREPLAY_SHARE])
+				spanTpl(['a', VRCREPLAY_SHARE]),
+				snapSpan = $('<span class="click" data="snap" style="margin-left:0.6em;font-weight:bold;" title="Back to the orientation recorded in the replay">&#10226; Snap back</span>').hide()
 			)),
 			$('<tr>').append(puzzleDiv, moveSeqTd, splitsTd),
 			$('<tr>').append($('<td style="display:flex;justify-content:center;">').append(txtSpeed, ' ', rangeTime, ' ', txtTime)),
