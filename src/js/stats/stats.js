@@ -1857,7 +1857,7 @@ var stats = execMain(function(kpretty, round, kpround) {
 		kernel.regProp('stats', 'printScr', 0, PROPERTY_PRINTSCR, [true], 1);
 		kernel.regProp('stats', 'printComm', 0, PROPERTY_PRINTCOMM, [true], 1);
 		kernel.regProp('stats', 'printDate', 0, PROPERTY_PRINTDATE, [false], 1);
-		kernel.regProp('stats', 'imrename', 0, PROPERTY_IMRENAME, [false], 1);
+		kernel.regProp('stats', 'imrename', 0, PROPERTY_IMRENAME, [true], 1);
 		kernel.regProp('stats', 'scr2ss', 0, PROPERTY_SCR2SS, [false]);
 		kernel.regProp('stats', 'statssum', 0, PROPERTY_STATSSUM, [false], 1);
 		kernel.regProp('stats', 'statinv', 0, PROPERTY_STATINV, [false], 1);
