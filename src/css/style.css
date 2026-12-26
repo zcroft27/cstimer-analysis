@@ -738,6 +738,24 @@ div.helptable ul {
 	padding: 0.3rem;
 }
 
+.table .stickyhead th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+}
+
+.table .stickyhead th::after {
+	content: "";
+	position: absolute;
+	top: -0.1rem;
+	right: -0.1rem;
+	bottom: -0.1rem;
+	left: -0.1rem;
+	border: 0.1rem solid;
+	border-color: inherit;
+	pointer-events: none;
+}
+
 .fixed .table td, .fixed .table th, .fixed .table {
 	padding: 2px;
 	padding: 0.15rem;

@@ -472,6 +472,16 @@ window.twistyjs = (function() {
 			fireMoveStarted(currentMove.at(-1));
 		}
 
+		var turnDurationOverride;
+
+		this.setTurnDuration = function(turnDuration) {
+			turnDurationOverride = turnDuration;
+		};
+
+		function getTurnDuration() {
+			return turnDurationOverride === undefined ? ~~kernel.getProp('vrcSpeed', 100) : turnDurationOverride;
+		}
+
 		this.addMoves = function(moves, ts) {
 			var timestamp = ts || $.now();
 			var movets = [];
@@ -479,7 +489,7 @@ window.twistyjs = (function() {
 				movets.push([moves[i], timestamp]);
 			}
 			$.map(movets, fireMoveAdded);
-			if (~~kernel.getProp('vrcSpeed', 100) == 0) {
+			if (getTurnDuration() == 0) {
 				return this.applyMoves(moves, ts);
 			}
 			moveQueue = moveQueue.concat(movets);
@@ -570,7 +580,7 @@ window.twistyjs = (function() {
 
 		function animateLoop(timeStamp) {
 			timeStamp = $.now();
-			var timeProgress = (timeStamp - lastTimeStamp) / (kernel.getProp('vrcSpeed', 100) || 1e-3) * (moveQueue.length + 2) / 2;
+			var timeProgress = (timeStamp - lastTimeStamp) / (getTurnDuration() || 1e-3) * (moveQueue.length + 2) / 2;
 			lastTimeStamp = timeStamp;
 			stepAnimation(Math.max(Math.min(timeProgress, 1), 0.0001) /*animationStep*/ );
 			render();

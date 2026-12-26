@@ -291,7 +291,7 @@ var replay = execMain(function() {
 		startPlayMoves();
 	}
 
-	function popupReplay(scramble, recons, _puzzle, _gyroTrack) {
+	function popupReplay(scramble, recons, _puzzle, _gyroTrack, turnDuration) {
 		gyroTrack = Array.isArray(_gyroTrack) && _gyroTrack.length >= 10 ? _gyroTrack : null;
 		gyroSpan.html(useGyro ? 'Gyro: on' : 'Gyro: off');
 		gyroSpan.add(gyroSpan.next()).toggle(!!gyroTrack);
@@ -327,6 +327,7 @@ var replay = execMain(function() {
 					return;
 				}
 				puzzleObj.resize();
+				puzzleObj.setTurnDuration(turnDuration);
 				scrMoves = puzzleObj.parseScramble(scramble);
 				puzzleObj.applyMoves(scrMoves);
 				parseRecons(recons);
@@ -334,11 +335,11 @@ var replay = execMain(function() {
 		});
 	}
 
-	function bindDomElem(elem, scramble, recons, puzzle) {
+	function bindDomElem(elem, scramble, recons, puzzle, turnDuration) {
 		if (!elem.hasClass('click')) {
 			elem.addClass('click');
 		}
-		elem.unbind('click').click(popupReplay.bind(null, scramble, recons, puzzle));
+		elem.unbind('click').click(popupReplay.bind(null, scramble, recons, puzzle, null, turnDuration));
 	}
 
 	$(function() {

@@ -205,6 +205,13 @@ var recons = execMain(function() {
 	var requestBack = $('<span class="click">');
 	var tableTh = $('<tr>').append($('<th style="padding:0;">').append(methodSelect),
 		'<th>' + titleStr[0] + '</th><th>' + titleStr[1] + '</th><th>' + titleStr[2] + '</th><th>' + titleStr[3] + '</th>');
+	var detailTitleStr = TOOLS_RECONS_DETAIL.split('|');
+	var detailTh = $('<th>' + detailTitleStr[0] + '</th><th>' + detailTitleStr[1] + '</th><th>' + detailTitleStr[2] + '</th>');
+	var crossTitleStr = TOOLS_RECONS_CROSS.split('|');
+	var crossTable = $('<table class="table">');
+	var CROSS_REPLAY_MOVE_INTERVAL = 1200;
+	var CROSS_REPLAY_TURN_DURATION = 700;
+	var COLCUBE_FACE_ORDER = 'DLBURF';
 
 	function parseMove(moveStr) {
 		var movere = /^([URFDLB]w?|[EMSyxz]|2-2[URFDLB]w)(['2]?)@(\d+)$/;
@@ -271,19 +278,22 @@ var recons = execMain(function() {
 		return cnter.moveCnt;
 	}
 
-	function calcRecons(times, method) {
-		if (!times || !times[4] || times[0][0] < 0) {
-			return;
-		}
-		var solution = times[4];
+	function getScrambledCubie(solution) {
 		var c = new mathlib.CubieCube();
-		var d = new mathlib.CubieCube();
 		c.ori = 0;
-		solution = solution[0].split(/ +/);
 		for (var i = solution.length - 1; i >= 0; i--) {
 			c.selfMoveStr(solution[i], true);
 		}
 		c.selfConj();
+		return c;
+	}
+
+	function calcRecons(times, method) {
+		if (!times || !times[4] || times[0][0] < 0) {
+			return;
+		}
+		var solution = times[4][0].split(/ +/);
+		var c = getScrambledCubie(solution);
 		var data = []; //[[start, firstMove, end, moveCnt, stepTransCubie, stepMoves, effMoves], [...], ...]
 		var cnter = new MoveCounterHTM();
 		var startCubieI = new mathlib.CubieCube();
@@ -461,13 +471,180 @@ var recons = execMain(function() {
 					src = caseImg.attr('src') || '';
 				} catch (e) {} // e.g. a skip case with no picture
 			}
-			ret[list[i][0]] = [names[caseData[0]] || ('#' + caseData[0]), src];
+			ret[list[i][0]] = [names[caseData[0]] || (caseData[0] == names.length ? 'skip' : '#' + caseData[0]), src]; // one past the last case = already solved
 		}
 		return ret;
 	}
 
-	// data = [[name, insp, exec, turn], ...]
-	function renderResult(stepData, tidx, isPercent, scramble, solve, caseInfo, crossInfo) {
+	function getPauseThreshold() {
+		return kernel.getProp('rcDetail') ? ~~kernel.getProp('rcPauseT') : 0;
+	}
+
+	function calcStepPauses(stepMoves, pauseThreshold) {
+		var pauseTime = 0;
+		var pauseCnt = 0;
+		for (var i = 1; i < stepMoves.length; i++) {
+			var gap = stepMoves[i][1] - stepMoves[i - 1][1];
+			if (gap > pauseThreshold) {
+				pauseTime += gap;
+				pauseCnt++;
+			}
+		}
+		return [pauseTime, pauseCnt];
+	}
+
+	function getStepStats(stepName, stepRecons, pauseThreshold) {
+		var stepStats = [stepName, stepRecons[1] - stepRecons[0], stepRecons[2] - stepRecons[1], stepRecons[3]];
+		return pauseThreshold ? stepStats.concat(calcStepPauses(stepRecons[5] || [], pauseThreshold)) : stepStats;
+	}
+
+	function calcCross(times) {
+		if (!times || !times[4] || times[0][0] < 0) {
+			return;
+		}
+		var solution = times[4][0].split(/ +/);
+		var c = getScrambledCubie(solution);
+		var cnter = new MoveCounterHTM();
+		var setupMoves = [];
+		var crossFaces = [];
+		var crossMoveCnt = 0;
+		var crossTokenCnt = 0;
+		var crossFace;
+		var checkCross = function(replayedTokenCnt) {
+			if (crossFaces.length == 0) {
+				crossFaces = cubeutil.getStepSolvedFaces('cross', c);
+				crossMoveCnt = cnter.moveCnt;
+				crossTokenCnt = replayedTokenCnt;
+			}
+			if (crossFaces.length == 1) {
+				crossFace = crossFaces[0];
+			} else if (crossFaces.length > 1 && !crossFace) {
+				crossFace = cubeutil.getStepSolvedFaces('f2l', c).filter(function(face) {
+					return crossFaces.indexOf(face) != -1;
+				})[0];
+			}
+		};
+		checkCross(0);
+		for (var i = 0; i < solution.length; i++) {
+			var effMove = c.selfMoveStr(solution[i], false);
+			if (effMove == undefined) {
+				continue;
+			}
+			cnter.push(effMove);
+			var axis = ~~(effMove / 3);
+			var pow = effMove % 3;
+			setupMoves.unshift(["FRUBLD".indexOf("URFDLB".charAt(axis % 6)), 1, 3 - pow]);
+			if (axis >= 6) {
+				setupMoves.unshift(["FRUBLD".indexOf("DLBURF".charAt(axis % 6)), 1, pow + 1]);
+			}
+			checkCross(i + 1);
+		}
+		var setupScramble = setupMoves.map(function(setupMove) {
+			return "FRUBLD".charAt(setupMove[0]) + ['', '2', "'"][setupMove[2] - 1];
+		}).join(' ');
+		var optSols = cross.solve(setupMoves);
+		var faceIdx = cross.faceStr.indexOf(crossFace);
+		var bestIdx = faceIdx;
+		for (var face = 0; face < optSols.length; face++) {
+			if (optSols[face].length < optSols[bestIdx].length) {
+				bestIdx = face;
+			}
+		}
+		return {
+			face: crossFace,
+			moveCnt: crossMoveCnt,
+			setupScramble: setupScramble,
+			crossRecons: solution.slice(0, crossTokenCnt).join(' '),
+			optSol: optSols[faceIdx],
+			optCnt: getMoveCnt(optSols[faceIdx].join(' ')),
+			bestFace: cross.faceStr[bestIdx],
+			bestSol: optSols[bestIdx],
+			bestCnt: getMoveCnt(optSols[bestIdx].join(' '))
+		};
+	}
+
+	function detailTds(stepStats, sumSubt, isPercent, tdOpen) {
+		if (stepStats.length < 6) {
+			return '';
+		}
+		var turnTime = stepStats[2] - stepStats[4];
+		return tdOpen + [
+			isPercent ? Math.round(stepStats[4] / sumSubt * 1000) / 10 + '%' : kernel.pretty(stepStats[4]),
+			Math.round(stepStats[5] * 10) / 10,
+			stepStats[3] > 0 && turnTime > 0 ? Math.round(stepStats[3] / turnTime * 10000) / 10 : 'N/A'
+		].join('</td>' + tdOpen) + '</td>';
+	}
+
+	function renderCross(solveCrosses) {
+		var nCross = solveCrosses.length;
+		if (nCross == 0) {
+			crossTable.detach();
+			return;
+		}
+		var moveCnt = 0;
+		var optCnt = 0;
+		var bestCnt = 0;
+		for (var i = 0; i < nCross; i++) {
+			moveCnt += solveCrosses[i].moveCnt;
+			optCnt += solveCrosses[i].optCnt;
+			bestCnt += solveCrosses[i].bestCnt;
+		}
+		var avgCntTd = function(cnt, isExtraShown) {
+			var extraCnt = Math.round((moveCnt - cnt) / nCross * 10) / 10;
+			return '<td>' + Math.round(cnt / nCross * 10) / 10 + (isExtraShown ? ' (+' + extraCnt + ')' : '') + '</td>';
+		};
+		var replayLink = function(setupScramble, crossMoves) {
+			var slowCrossRecons = crossMoves.map(function(move, moveIdx) {
+				return $.trim(move) + '@' + moveIdx * CROSS_REPLAY_MOVE_INTERVAL;
+			}).join(' ');
+			var link = $('<span class="click">').html('\u25b6');
+			replay.bindDomElem(link, setupScramble, slowCrossRecons, '333', CROSS_REPLAY_TURN_DURATION);
+			return link;
+		};
+		var crossColorSwatch = function(face) {
+			var faceColors = kernel.getProp('colcube').match(/#[0-9a-fA-F]{3}/g);
+			return $('<span>').attr('title', face).css({
+				'display': 'inline-block',
+				'width': '0.8em',
+				'height': '0.8em',
+				'border': '1px solid #000',
+				'vertical-align': 'middle',
+				'background-color': faceColors[COLCUBE_FACE_ORDER.indexOf(face)]
+			});
+		};
+		var crossMovesTd = function(setupScramble, face, crossMoves) {
+			return $('<td style="text-align:left;">').append(
+				replayLink(setupScramble, crossMoves), ' ', crossColorSwatch(face), ' ' + $.map(crossMoves, $.trim).join(' '));
+		};
+		var optimalCrossTd = function(setupScramble, face, crossSol) {
+			var rotation = cross.rotIdx[cross.faceStr.indexOf(face)].replace(/&nbsp;/g, '');
+			return crossMovesTd(setupScramble, face, (rotation ? [rotation] : []).concat(crossSol));
+		};
+		var trs = [
+			$('<tr>').append('<th>' + crossTitleStr[0] + '</th>' + avgCntTd(moveCnt, false)),
+			$('<tr>').append('<th>' + crossTitleStr[1] + '</th>' + avgCntTd(optCnt, true)),
+			$('<tr>').append('<th>' + crossTitleStr[2] + '</th>' + avgCntTd(bestCnt, true))
+		];
+		if (nCross == 1) {
+			var solveCross = solveCrosses[0];
+			var solveCrossMoves = solveCross.crossRecons ? solveCross.crossRecons.replace(/@\d+/g, '').split(' ') : [];
+			trs[0].append(crossMovesTd(solveCross.setupScramble, solveCross.face, solveCrossMoves));
+			trs[1].append(optimalCrossTd(solveCross.setupScramble, solveCross.face, solveCross.optSol));
+			trs[2].append(optimalCrossTd(solveCross.setupScramble, solveCross.bestFace, solveCross.bestSol));
+		}
+		var headingTr = $('<tr>').append($('<th>').attr('colspan', nCross == 1 ? 3 : 2).text(crossTitleStr[3]));
+		crossTable.empty().append(headingTr, trs[0], trs[1], trs[2]);
+		table.after(crossTable);
+	}
+
+	// data = [[name, insp, exec, turn(, pause, pauseCnt)], ...]; preInsp: inspection counted in the first step
+	function renderResult(stepData, tidx, isPercent, scramble, solve, solveCrosses, caseInfo, crossInfo, preInsp) {
+		var isDetail = stepData[0].length > 4;
+		preInsp = preInsp || 0;
+		var infoColspan = isDetail ? 5 + detailTh.length : 5;
+		if (solveCrosses && solveCrosses.length) {
+			crossInfo = null; // the detailed cross table below already covers it
+		}
 		var maxSubt = 0;
 		var sumSubt = 0;
 		var stepSData = [];
@@ -481,21 +658,22 @@ var recons = execMain(function() {
 			}
 			sDataIdx[i] = stepSData.length - 1;
 			var lData = stepSData.at(-1);
-			for (var j = 1; j < 4; j++) {
-				lData[j] += stepData[i][j];
+			for (var j = 1; j < stepData[i].length; j++) {
+				lData[j] = (lData[j] || 0) + stepData[i][j];
 			}
 			maxSubt = Math.max(lData[1] + lData[2], maxSubt);
 		}
 
+		var tdOpen = '<td style="padding-bottom:0;padding-top:0;">';
 		var trTpl =
-			'<tr style="{0}" data="{1}"><td rowspan=2 class="{8}" style="padding-bottom:0;padding-top:0;">{1}</td><td colspan=4 style="padding:0;">' +
+			'<tr style="{0}" data="{1}"><td rowspan=2 class="{8}" style="padding-bottom:0;padding-top:0;">{1}</td><td colspan=' + (isDetail ? 4 + detailTh.length : 4) + ' style="padding:0;">' +
 			'<span class="cntbar sty2" style="height:0.2em;float:left;border:none;width:{2}%;">&nbsp;</span>' +
 			'<span class="cntbar" style="height:0.2em;float:left;border:none;width:{3}%;">&nbsp;</span></td></tr>' +
 			'<tr style="{0}" data="{1}">' +
 			'<td style="padding-bottom:0;padding-top:0;">{4}</td>' +
 			'<td style="padding-bottom:0;padding-top:0;">{5}</td>' +
 			'<td style="padding-bottom:0;padding-top:0;">{6}</td>' +
-			'<td style="padding-bottom:0;padding-top:0;">{7}</td>' +
+			'<td style="padding-bottom:0;padding-top:0;">{7}</td>{9}' +
 			'</tr>';
 
 		var str = [];
@@ -503,13 +681,17 @@ var recons = execMain(function() {
 		var totExec = 0;
 		var totMov = 0;
 		var totPre = 0;
+		var totPause = 0;
+		var totPauseCnt = 0;
 		var curSIdx = -1;
 		for (var i = 0; i < stepData.length; i++) {
 			var val = stepData[i];
 			totIns += val[1];
 			totExec += val[2];
 			totMov += val[3];
-			totPre += val[4] || 0;
+			totPre += i == 0 ? preInsp : 0;
+			totPause += val[4] || 0;
+			totPauseCnt += val[5] || 0;
 			var isSuperStep = sDataIdx[i] == sDataIdx[i + 1] && sDataIdx[i] != sDataIdx[i - 1];
 			if (isSuperStep) {
 				curSIdx = sDataIdx[i];
@@ -523,7 +705,8 @@ var recons = execMain(function() {
 					isPercent ? Math.round(sval[2] / sumSubt * 1000) / 10 + '%' : kernel.pretty(sval[2]),
 					Math.round(sval[3] * 10) / 10,
 					sval[3] > 0 && sval[1] + sval[2] > 0 ? Math.round(sval[3] / (sval[1] + sval[2]) * 10000 ) / 10 : 'N/A',
-					'click sstep'
+					'click sstep',
+					detailTds(sval, sumSubt, isPercent, tdOpen)
 				]));
 			}
 			str.push($.format(trTpl, [
@@ -534,29 +717,34 @@ var recons = execMain(function() {
 				isPercent ? Math.round(val[1] / sumSubt * 1000) / 10 + '%' : kernel.pretty(val[1]),
 				isPercent ? Math.round(val[2] / sumSubt * 1000) / 10 + '%' : kernel.pretty(val[2]),
 				Math.round(val[3] * 10) / 10,
-				val[3] > 0 && val[1] + val[2] - (val[4] || 0) > 0 ? Math.round(val[3] / (val[1] + val[2] - (val[4] || 0)) * 10000 ) / 10 : 'N/A',
-				['oll', 'pll', 'zbll'].indexOf(val[0]) != -1 ? 'click' : ''
+				val[3] > 0 && val[1] + val[2] - (i == 0 ? preInsp : 0) > 0 ? Math.round(val[3] / (val[1] + val[2] - (i == 0 ? preInsp : 0)) * 10000 ) / 10 : 'N/A',
+				['oll', 'pll', 'zbll'].indexOf(val[0]) != -1 ? 'click' : '',
+				detailTds(val, sumSubt, isPercent, tdOpen)
 			]));
 			if (val[0] == 'cross' && crossInfo) {
 				var diff = crossInfo.yours - crossInfo.optimal;
-				str.push('<tr data="xinfo"><td colspan=5 style="text-align:left;padding:0.1em 0.3em;font-size:0.8em;">' +
+				str.push('<tr data="xinfo"><td colspan=' + infoColspan + ' style="text-align:left;padding:0.1em 0.3em;font-size:0.8em;">' +
 					'&#8627; ' + crossInfo.color + ' cross: you <b>' + crossInfo.yours + '</b> &middot; optimal <b>' + crossInfo.optimal + '</b>' +
 					(diff > 0 ? ' <span style="opacity:0.7;">(+' + diff + ')</span>' : ' &#10003;') +
 					'<br><span style="opacity:0.8;">' + crossInfo.solution + '</span></td></tr>');
 			}
 			var cinfo = caseInfo && caseInfo[val[0]];
 			if (cinfo) {
-				str.push('<tr><td colspan=5 style="text-align:left;padding:0.1em 0.3em;font-size:0.8em;">' +
+				str.push('<tr><td colspan=' + infoColspan + ' style="text-align:left;padding:0.1em 0.3em;font-size:0.8em;">' +
 					'&#8627; ' + val[0].toUpperCase() + ' case: <b>' + cinfo[0] + '</b>' +
 					(cinfo[1] ? ' <img src="' + cinfo[1] + '" style="display:inline-block;width:1.6em;height:1.6em;vertical-align:middle;">' : '') +
 					'</td></tr>');
 			}
 		}
+		var totStats = isDetail ? [null, totIns, totExec, totMov, totPause, totPauseCnt] : [];
 		var endTr = $('<tr>').append(tidx ? $('<td>').append(requestBack) : $('<td style="padding:0;">').append(rangeSelect),
 			'<td>' + (isPercent ? Math.round(totIns / sumSubt * 1000) / 10 + '%' : kernel.pretty(totIns)) + '</td>' +
 			'<td>' + (isPercent ? Math.round(totExec / sumSubt * 1000) / 10 + '%' : kernel.pretty(totExec)) + '</td>',
 			$('<td>').append((scramble || solve) ? reconsClick : Math.round(totMov * 10) / 10),
-			'<td>' + (totMov > 0 && totIns + totExec - totPre > 0 ? Math.round(totMov / (totIns + totExec - totPre) * 10000 ) / 10 : 'N/A') + '</td>');
+			'<td>' + (totMov > 0 && totIns + totExec - totPre > 0 ? Math.round(totMov / (totIns + totExec - totPre) * 10000 ) / 10 : 'N/A') + '</td>' +
+			detailTds(totStats, sumSubt, isPercent, '<td>'));
+		syncDetailTh(isDetail);
+		renderCross(solveCrosses || []);
 		table.empty().append(tableTh);
 		tableTh.after(str.join(''), endTr);
 		rangeSelect.unbind('change').change(procClick);
@@ -569,7 +757,18 @@ var recons = execMain(function() {
 		}
 	}
 
+	function syncDetailTh(isDetail) {
+		tableTh.toggleClass('stickyhead', isDetail);
+		if (isDetail) {
+			tableTh.append(detailTh);
+		} else {
+			detailTh.detach();
+		}
+	}
+
 	function renderEmpty(isRequest) {
+		syncDetailTh(false);
+		renderCross([]);
 		table.empty().append(tableTh);
 		tableTh.after(
 			$('<tr>').append(
@@ -617,16 +816,14 @@ var recons = execMain(function() {
 		var data = rec.data;
 		var steps = cubeutil.getStepNames(method);
 		var stepData = [];
+		var pauseThreshold = getPauseThreshold();
 		for (var i = steps.length - 1; i >= 0; i--) {
-			var curData = data[i] || [0, 0, 0, 0];
-			stepData.push([steps[i], curData[1] - curData[0], curData[2] - curData[1], curData[3]]);
+			stepData.push(getStepStats(steps[i], data[i] || [0, 0, 0, 0], pauseThreshold));
 		}
-		if (stepData.length) {
-			stepData[0][4] = rec.preInsp || 0;
-		}
+		var solveCross = pauseThreshold && steps.indexOf('cross') != -1 && calcCross(times);
 		var solve = cubeutil.getPrettyReconstruction(rec.rawMoves, method).prettySolve;
-		renderResult(stepData, value[1] + 1, isPercent, times[1], solve, getCaseInfo(method, value[1]),
-			method != 'roux' ? getCrossInfo(times) : null);
+		renderResult(stepData, value[1] + 1, isPercent, times[1], solve, solveCross ? [solveCross] : [], getCaseInfo(method, value[1]),
+			method != 'roux' ? getCrossInfo(times) : null, rec.preInsp || 0);
 	}
 
 	function update() {
@@ -657,6 +854,9 @@ var recons = execMain(function() {
 		var nvalid = 0;
 		var totPreInsp = 0;
 		var stepData = [];
+		var pauseThreshold = getPauseThreshold();
+		var isCrossShown = pauseThreshold && steps.indexOf('cross') != -1;
+		var solveCrosses = [];
 		for (var s = nsolv - 1; s >= nsolv - nrec; s--) {
 			var rec = stats.getExtraInfo('recons_' + method, s);
 			if (!rec) {
@@ -666,12 +866,16 @@ var recons = execMain(function() {
 			nvalid++;
 			totPreInsp += rec.preInsp || 0;
 			for (var i = steps.length - 1; i >= 0; i--) {
-				var curData = data[i] || [0, 0, 0, 0];
+				var stepStats = getStepStats(steps[i], data[i] || [0, 0, 0, 0], pauseThreshold);
 				var sidx = steps.length - i - 1;
-				stepData[sidx] = stepData[sidx] || [steps[i], 0, 0, 0];
-				stepData[sidx][1] += curData[1] - curData[0];
-				stepData[sidx][2] += curData[2] - curData[1];
-				stepData[sidx][3] += curData[3];
+				stepData[sidx] = stepData[sidx] || [steps[i]];
+				for (var j = 1; j < stepStats.length; j++) {
+					stepData[sidx][j] = (stepData[sidx][j] || 0) + stepStats[j];
+				}
+			}
+			var solveCross = isCrossShown && stats.getExtraInfo('recons_cross', s);
+			if (solveCross) {
+				solveCrosses.push(solveCross);
 			}
 		}
 		if (nvalid == 0) {
@@ -679,17 +883,16 @@ var recons = execMain(function() {
 			return;
 		}
 		for (var i = 0; i < steps.length; i++) {
-			stepData[i][1] /= nvalid;
-			stepData[i][2] /= nvalid;
-			stepData[i][3] /= nvalid;
+			for (var j = 1; j < stepData[i].length; j++) {
+				stepData[i][j] /= nvalid;
+			}
 		}
-		stepData[0][4] = totPreInsp / nvalid;
 		if (nrec == 1) {
 			var solve = cubeutil.getPrettyReconstruction(rec.rawMoves, method).prettySolve;
-			renderResult(stepData, null, isPercent, stats.timesAt(nsolv - 1)[1], solve, getCaseInfo(method, nsolv - 1),
-				method != 'roux' ? getCrossInfo(stats.timesAt(nsolv - 1)) : null);
+			renderResult(stepData, null, isPercent, stats.timesAt(nsolv - 1)[1], solve, solveCrosses, getCaseInfo(method, nsolv - 1),
+				method != 'roux' ? getCrossInfo(stats.timesAt(nsolv - 1)) : null, totPreInsp / nvalid);
 		} else {
-			renderResult(stepData, null, isPercent);
+			renderResult(stepData, null, isPercent, undefined, undefined, solveCrosses, null, null, totPreInsp / nvalid);
 		}
 	}
 
@@ -786,6 +989,9 @@ var recons = execMain(function() {
 	$(function() {
 		if (typeof tools != "undefined") {
 			tools.regTool('recons', TOOLS_RECONS + '>' + TOOLS_RECONS_SUB.split('|')[0], execFunc);
+			kernel.regProp('tools', 'rcDetail', 0, PROPERTY_RCDETAIL, [false], 1);
+			kernel.regProp('tools', 'rcPauseT', 1, PROPERTY_RCPAUSET, [400, [200, 300, 400, 500, 600, 800, 1000, 1500], ['200ms', '300ms', '400ms', '500ms', '600ms', '800ms', '1000ms', '1500ms']], 1);
+			kernel.regListener('recons', 'property', update, /^rc(?:Detail|PauseT)$/);
 		}
 		kernel.regListener('recons', 'reqrec', reqRecons);
 		var ranges = ['single', 'mo5', 'mo12', 'mo100', 'all'];
@@ -807,6 +1013,7 @@ var recons = execMain(function() {
 		stats.regExtraInfo('recons_cf4op', (times) => calcRecons(times, 'cf4op'));
 		stats.regExtraInfo('recons_roux', (times) => calcRecons(times, 'roux'));
 		stats.regExtraInfo('recons_cf3zb', (times) => calcRecons(times, 'cf3zb'));
+		stats.regExtraInfo('recons_cross', calcCross);
 		stats.regExtraInfo('recons_cfop_ct',
 			substepMetric.bind(null, 'cf4op', [6, 0], [6, 2]),
 			['cross ' + STATS_TIME, kernel.pretty]);
@@ -852,6 +1059,8 @@ var recons = execMain(function() {
 
 	return {
 		calcRecons: calcRecons,
+		calcStepPauses: calcStepPauses,
+		calcCross: calcCross,
 		getMoveCnt: getMoveCnt
 	}
 });
