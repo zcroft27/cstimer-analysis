@@ -788,7 +788,7 @@ var recons = execMain(function() {
 	}
 
 	function syncDetailTh(isDetail) {
-		tableTh.toggleClass('stickyhead', isDetail);
+		tableTh.addClass('stickyhead'); // header row stays put while the table scrolls
 		if (isDetail) {
 			tableTh.append(detailTh);
 		} else {
@@ -1102,7 +1102,7 @@ var caseStat = execMain(function() {
 	var div = $('<div style="font-size:0.9em;">');
 	var table = $('<table class="table">');
 	var methodStepSelect = $('<select>');
-	var tableTh = $('<tr>').append(
+	var tableTh = $('<tr class="stickyhead">').append(
 		$('<th>').attr('colspan', 2).css('padding', '0').append(methodStepSelect),
 		$('<th>').addClass('click').attr('data-sort-column', 2).append('N'),
 		$('<th>').addClass('click').attr('data-sort-column', 5).append(titleStr[0]),
@@ -1589,7 +1589,7 @@ var reconsAvg = execMain(function() {
 			['&nbsp;&nbsp;PLL', ['pll'], 1]
 		];
 		var td = '<td style="text-align:right;padding:0.1em 0.4em;">';
-		var html = '<tr><th style="text-align:left;">step</th><th>time</th><th>%</th><th title="time before the first turn of the step (recognition / lookahead)">recog</th>' +
+		var html = '<tr class="stickyhead"><th style="text-align:left;">step</th><th>time</th><th>%</th><th title="time before the first turn of the step (recognition / lookahead)">recog</th>' +
 			'<th>turning</th><th>moves</th><th title="pauses longer than ' + pauseT + 'ms: total time (count)">pauses</th></tr>';
 		rows.forEach(function(row) {
 			var div_ = row[2];
