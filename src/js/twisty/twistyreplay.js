@@ -13,8 +13,40 @@ var replay = execMain(function() {
 
 	var rangeTime;
 	var txtTime;
-	var speeds = [0.2, 0.3, 0.5, 0.7, 1.0, 1.5, 2.0, 3.0, 5.0];
-	var speedIdx = 4;
+	var speeds = [0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0];
+	var speedIdx = 5;
+	var SLOWMO_PRESETS = [0.1, 0.25, 0.5, 1.0];
+	var baseTurnDuration; // turn animation length at 1x (undefined = the vrcSpeed setting)
+
+	// slow motion: below 1x the turn animation is stretched too, so each turn is visibly slowed down
+	function applyTurnSpeed() {
+		if (!puzzleObj) {
+			return;
+		}
+		var speed = speeds[speedIdx];
+		if (speed >= 1) {
+			puzzleObj.setTurnDuration(baseTurnDuration);
+			return;
+		}
+		var base = baseTurnDuration === undefined ? ~~kernel.getProp('vrcSpeed', 100) : baseTurnDuration;
+		puzzleObj.setTurnDuration(Math.round((base || 100) / speed));
+	}
+
+	function setSpeedIdx(idx, ctime, wasPlaying) {
+		speedIdx = Math.max(0, Math.min(speeds.length - 1, idx));
+		txtSpeed.html(speeds[speedIdx] + 'x');
+		presetSpans && presetSpans.each(function() {
+			$(this).css('font-weight', +$(this).attr('data').slice(3) == speeds[speedIdx] ? 'bold' : '');
+		});
+		curTime = normTime(ctime);
+		applyTurnSpeed();
+		if (wasPlaying) {
+			startPlayMoves();
+		} else {
+			updateTime();
+		}
+	}
+	var presetSpans;
 	var txtSpeed;
 	var shareURL;
 	var algSpan;
@@ -124,13 +156,11 @@ var replay = execMain(function() {
 		} else if (key == 'r') {
 			goToTime(rangeTime.val());
 		} else if (key == 's+') {
-			speedIdx = Math.min(speedIdx + 1, speeds.length - 1);
-			txtSpeed.html(speeds[speedIdx] + 'x');
-			curTime = normTime(ctime);
+			setSpeedIdx(speedIdx + 1, ctime, _status == 1);
 		} else if (key == 's-') {
-			speedIdx = Math.max(speedIdx - 1, 0);
-			txtSpeed.html(speeds[speedIdx] + 'x');
-			curTime = normTime(ctime);
+			setSpeedIdx(speedIdx - 1, ctime, _status == 1);
+		} else if (key && key.startsWith('sp:')) {
+			setSpeedIdx(speeds.indexOf(+key.slice(3)), ctime, _status == 1);
 		} else if (key == 'a') {
 			$.clipboardCopy(shareURL).then(
 				logohint.push.bind(logohint, LGHINT_LINKCOPY),
@@ -327,7 +357,8 @@ var replay = execMain(function() {
 					return;
 				}
 				puzzleObj.resize();
-				puzzleObj.setTurnDuration(turnDuration);
+				baseTurnDuration = turnDuration == null ? undefined : turnDuration;
+				applyTurnSpeed();
 				scrMoves = puzzleObj.parseScramble(scramble);
 				puzzleObj.applyMoves(scrMoves);
 				parseRecons(recons);
@@ -361,6 +392,10 @@ var replay = execMain(function() {
 			)),
 			$('<tr>').append(puzzleDiv, moveSeqTd),
 			$('<tr>').append($('<td style="display:flex;justify-content:center;">').append(txtSpeed, ' ', rangeTime, ' ', txtTime)),
+			$('<tr>').append($('<td style="font-size:0.8em;">').append('Slow-mo: ',
+				presetSpans = $(SLOWMO_PRESETS.map(function(sp) {
+					return '<span class="click" data="sp:' + sp + '" style="margin:0 0.4em;' + (sp == 1 ? 'font-weight:bold;' : '') + '">' + sp + 'x</span>';
+				}).join('')))),
 			$('<tr>').append($('<td>').append(
 				spanTpl(['s-', '\ue807']),
 				spanTpl(['s+', '\ue806']),
